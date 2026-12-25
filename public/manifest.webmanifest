@@ -1,0 +1,19 @@
+{
+  "name": "HomePick (집픽) - 창준 ♥ 윤서 우리집 아카이브",
+  "short_name": "HomePick",
+  "description": "손품 조사부터 현장 임장, 자금 시뮬레이션, 단지 비교까지 우리 부부 전용 내 집 마련 노트",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#4f46e5",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
