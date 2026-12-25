@@ -74,6 +74,7 @@ export default function ComplexDetailModal({
   const [newLinkSource, setNewLinkSource] = useState<LinkSource>("naver");
   const [newPhotoTag, setNewPhotoTag] = useState<PhotoTag>("market");
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [geocoding, setGeocoding] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
   // New price point state
@@ -171,6 +172,37 @@ export default function ComplexDetailModal({
       ...prev,
       photos: prev.photos.filter((p) => p.id !== photo.id),
     }));
+  }
+
+  async function handleAutoGeocode() {
+    const query = `${draft.region} ${draft.complexName}`.trim();
+    if (!query) {
+      onNotify("먼저 지역과 단지명을 입력해 주세요.");
+      return;
+    }
+    setGeocoding(true);
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(
+          query
+        )}`
+      );
+      const list = (await res.json()) as Array<{ lat: string; lon: string }>;
+      if (list.length > 0) {
+        setDraft((prev) => ({
+          ...prev,
+          lat: Number(Number(list[0].lat).toFixed(5)),
+          lng: Number(Number(list[0].lon).toFixed(5)),
+        }));
+        onNotify("지도 좌표가 자동 입력되었습니다!");
+      } else {
+        onNotify("좌표를 찾지 못했습니다. 지역명(시/구/동)을 확인해 주세요.");
+      }
+    } catch {
+      onNotify("좌표 조회 중 오류가 발생했습니다.");
+    } finally {
+      setGeocoding(false);
+    }
   }
 
   function handleAddLink() {
@@ -369,9 +401,23 @@ export default function ComplexDetailModal({
 
               {/* Auto External Research Quick Buttons */}
               {draft.complexName.trim() && (
-                <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 space-y-1.5">
-                  <div className="text-[11px] font-bold text-slate-500">
-                    원클릭 손품 바로가기 ({draft.complexName})
+                <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-[11px] font-bold text-slate-500">
+                      원클릭 손품 바로가기 ({draft.complexName})
+                    </div>
+                    <button
+                      type="button"
+                      disabled={geocoding}
+                      onClick={handleAutoGeocode}
+                      className="text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 rounded-lg cursor-pointer disabled:opacity-50"
+                    >
+                      {geocoding
+                        ? "좌표 찾는 중..."
+                        : draft.lat && draft.lng
+                        ? `📍 지도좌표 저장됨 (${draft.lat.toFixed(3)}, ${draft.lng.toFixed(3)})`
+                        : "📍 지도 좌표 자동 찾기"}
+                    </button>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {autoLinks.map((lnk) => (

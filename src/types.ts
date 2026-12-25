@@ -95,6 +95,8 @@ export interface HomePickComplex {
   region: string;
   complexName: string;
   status: VisitStatus;
+  lat?: number;
+  lng?: number;
   askingPriceMan: number; // 대표 매매가 (만 원)
   jeonsePriceMan: number; // 대표 전세가 (만 원)
   visitDate: string; // 임장 예정일 또는 완료일
@@ -136,6 +138,7 @@ export interface HomePickSettings {
   budget: BudgetConfig;
   loan: LoanConfig;
   weights: ScoreWeights;
+  naverMapClientId?: string; // 네이버 클라우드 플랫폼 Maps Client ID (선택)
 }
 
 export const PARTNER_LABELS: Record<PartnerKey, { name: string; badge: string; dot: string }> = {

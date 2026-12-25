@@ -112,6 +112,11 @@ export function getAutoResearchLinks(region: string, complexName: string) {
       badge: "bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100",
     },
     {
+      label: "네이버지도",
+      url: `https://map.naver.com/p/search/${encoded}`,
+      badge: "bg-green-50 text-green-700 border-green-200 hover:bg-green-100",
+    },
+    {
       label: "카카오맵",
       url: `https://map.kakao.com/?q=${encoded}`,
       badge: "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100",
@@ -290,6 +295,8 @@ export function normalizeComplex(raw: Record<string, unknown>): HomePickComplex 
     region: String(raw.region || ""),
     complexName: String(raw.complexName || "이름 없는 단지"),
     status: statusMap[String(raw.status || "researching")] || "researching",
+    lat: typeof raw.lat === "number" ? raw.lat : undefined,
+    lng: typeof raw.lng === "number" ? raw.lng : undefined,
     askingPriceMan: Number(raw.askingPriceMan) || 0,
     jeonsePriceMan: Number(raw.jeonsePriceMan) || 0,
     visitDate: String(raw.visitDate || ""),

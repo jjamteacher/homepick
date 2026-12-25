@@ -20,6 +20,7 @@ import {
   Image as ImageIcon,
   Star,
   MapPin,
+  Map as MapIcon,
 } from "lucide-react";
 import {
   DEFAULT_SETTINGS,
@@ -39,8 +40,8 @@ import {
   getTotalScore25,
   getWeightedScore100,
   normalizeComplex,
-  SEED_COMPLEXES,
 } from "./lib/format";
+import { GYEONGGI_SOUTH_2026_12 } from "./data/gyeonggiSouthSeed";
 import {
   deleteCloudComplex,
   fetchAllowedProfile,
@@ -63,6 +64,7 @@ import ComplexDetailModal from "./components/ComplexDetailModal";
 import CompareView from "./components/CompareView";
 import CalculatorView from "./components/CalculatorView";
 import SettingsView from "./components/SettingsView";
+import MapView from "./components/MapView";
 import PhotoThumb from "./components/PhotoThumb";
 
 const LS_ITEMS_KEY = "homepick_items_v2";
@@ -70,7 +72,7 @@ const LS_LEGACY_ITEMS_KEY = "cjys_imjang_items_v1";
 const LS_SETTINGS_KEY = "homepick_settings_v2";
 const LS_PARTNER_KEY = "homepick_partner_v2";
 
-type MainTab = "home" | "compare" | "calc" | "settings";
+type MainTab = "home" | "map" | "compare" | "calc" | "settings";
 
 export default function App() {
   const [items, setItems] = useState<HomePickComplex[]>(() => {
@@ -81,13 +83,24 @@ export default function App() {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map((x: Record<string, unknown>) => normalizeComplex(x));
+          const normalized = parsed.map((x: Record<string, unknown>) =>
+            normalizeComplex(x)
+          );
+          // Upgrade automatically if user only had the initial single sample card
+          if (
+            normalized.length === 1 &&
+            (normalized[0].id === "sample-bundang-1" ||
+              normalized[0].id === "sample-1")
+          ) {
+            return GYEONGGI_SOUTH_2026_12;
+          }
+          return normalized;
         }
       }
     } catch {
       // ignore
     }
-    return SEED_COMPLEXES;
+    return GYEONGGI_SOUTH_2026_12;
   });
 
   const [settings, setSettings] = useState<HomePickSettings>(() => {
@@ -99,6 +112,7 @@ export default function App() {
           budget: { ...DEFAULT_SETTINGS.budget, ...parsed.budget },
           loan: { ...DEFAULT_SETTINGS.loan, ...parsed.loan },
           weights: { ...DEFAULT_SETTINGS.weights, ...parsed.weights },
+          naverMapClientId: parsed.naverMapClientId || "",
         };
       }
     } catch {
@@ -113,6 +127,7 @@ export default function App() {
   });
 
   const [mainTab, setMainTab] = useState<MainTab>("home");
+  const [districtFilter, setDistrictFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [sortBy, setSortBy] = useState<"weighted" | "score" | "price_asc" | "latest">(
@@ -305,6 +320,35 @@ export default function App() {
     }
   };
 
+  const handleLoadGyeonggiSeed = async () => {
+    const existingIds = new Set(items.map((x) => x.id));
+    const toAdd = GYEONGGI_SOUTH_2026_12.filter((s) => !existingIds.has(s.id));
+    const merged = [...items, ...toAdd];
+    setItems(merged);
+
+    if (cloudUserEmail) {
+      setSyncing(true);
+      try {
+        await Promise.all(
+          GYEONGGI_SOUTH_2026_12.map((it) =>
+            upsertCloudComplex(it, cloudDisplayName || cloudUserEmail)
+          )
+        );
+        notify(`경기남부 4개구 18개 사전조사 단지가 클라우드에 반영되었습니다!`);
+      } catch {
+        notify("로컬에 추가되었으나 클라우드 동기화 중 일부 오류가 발생했습니다.");
+      } finally {
+        setSyncing(false);
+      }
+    } else {
+      notify(
+        toAdd.length > 0
+          ? `경기남부 4개구 ${toAdd.length}개 사전조사 단지가 추가되었습니다!`
+          : "이미 경기남부 18개 사전조사 단지가 모두 포함되어 있습니다."
+      );
+    }
+  };
+
   const handleImportJsonFile = async (file: File) => {
     const parsed = parseImportedJson(await file.text());
     if (!parsed) {
@@ -345,6 +389,9 @@ export default function App() {
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return items
+      .filter(
+        (it) => districtFilter === "all" || it.region.includes(districtFilter)
+      )
       .filter((it) => statusFilter === "all" || it.status === statusFilter)
       .filter(
         (it) =>
@@ -371,7 +418,7 @@ export default function App() {
         if (sortBy === "price_asc") return a.askingPriceMan - b.askingPriceMan;
         return b.updatedAt.localeCompare(a.updatedAt);
       });
-  }, [items, statusFilter, searchQuery, sortBy, settings.weights]);
+  }, [items, districtFilter, statusFilter, searchQuery, sortBy, settings.weights]);
 
   const counts = useMemo(() => {
     const c = {
@@ -388,8 +435,9 @@ export default function App() {
 
   const NAV_ITEMS: Array<{ key: MainTab; label: string; icon: React.ReactNode }> = [
     { key: "home", label: "홈", icon: <Home className="w-4 h-4" /> },
-    { key: "compare", label: "비교분석", icon: <Scale className="w-4 h-4" /> },
-    { key: "calc", label: "자금계산", icon: <Calculator className="w-4 h-4" /> },
+    { key: "map", label: "지도", icon: <MapIcon className="w-4 h-4" /> },
+    { key: "compare", label: "비교", icon: <Scale className="w-4 h-4" /> },
+    { key: "calc", label: "자금", icon: <Calculator className="w-4 h-4" /> },
     { key: "settings", label: "설정", icon: <Settings className="w-4 h-4" /> },
   ];
 
@@ -608,6 +656,39 @@ export default function App() {
                   </button>
                 </div>
               </div>
+            </div>
+
+            {/* District Filter Strip */}
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+                {[
+                  { key: "all", label: "전체 지역" },
+                  { key: "권선구", label: "수원 권선구" },
+                  { key: "영통구", label: "수원 영통구" },
+                  { key: "기흥구", label: "용인 기흥구" },
+                  { key: "수지구", label: "용인 수지구" },
+                ].map((d) => (
+                  <button
+                    key={d.key}
+                    type="button"
+                    onClick={() => setDistrictFilter(d.key)}
+                    className={`px-3 py-1 rounded-xl text-xs font-extrabold whitespace-nowrap cursor-pointer transition ${
+                      districtFilter === d.key
+                        ? "bg-indigo-600 text-white"
+                        : "bg-indigo-50/70 text-indigo-800 hover:bg-indigo-100"
+                    }`}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setMainTab("map")}
+                className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-1 rounded-xl cursor-pointer"
+              >
+                <MapIcon className="w-3.5 h-3.5" /> 지도로 보기
+              </button>
             </div>
 
             {/* Status Filter Strip */}
@@ -1015,6 +1096,15 @@ export default function App() {
           </>
         )}
 
+        {mainTab === "map" && (
+          <MapView
+            items={items}
+            settings={settings}
+            onOpenComplex={(it) => setEditing(it)}
+            onOpenSettings={() => setMainTab("settings")}
+          />
+        )}
+
         {mainTab === "compare" && (
           <CompareView
             items={items}
@@ -1049,6 +1139,7 @@ export default function App() {
               notify("로그아웃되었습니다. (로컬 모드로 전환)");
             }}
             onPushLocalToCloud={handlePushLocalToCloud}
+            onLoadGyeonggiSeed={handleLoadGyeonggiSeed}
             onImportJsonFile={handleImportJsonFile}
           />
         )}
@@ -1056,7 +1147,7 @@ export default function App() {
 
       {/* Mobile Bottom Tab Bar */}
       <nav className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 safe-pb">
-        <div className="grid grid-cols-4 pt-1.5">
+        <div className="grid grid-cols-5 pt-1.5">
           {NAV_ITEMS.map((nav) => {
             const active = mainTab === nav.key;
             return (

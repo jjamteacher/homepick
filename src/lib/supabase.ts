@@ -149,6 +149,7 @@ export async function fetchCloudSettings(): Promise<HomePickSettings | null> {
     budget: { ...DEFAULT_SETTINGS.budget, ...p.budget },
     loan: { ...DEFAULT_SETTINGS.loan, ...p.loan },
     weights: { ...DEFAULT_SETTINGS.weights, ...p.weights },
+    naverMapClientId: p.naverMapClientId || "",
   };
 }
 

@@ -10,6 +10,8 @@ import {
   Upload,
   RefreshCw,
   Check,
+  Map,
+  Database,
 } from "lucide-react";
 import {
   PARTNER_LABELS,
@@ -32,6 +34,7 @@ interface SettingsViewProps {
   onOpenAuth: () => void;
   onSignOut: () => void;
   onPushLocalToCloud: () => void;
+  onLoadGyeonggiSeed: () => void;
   onImportJsonFile: (file: File) => void;
 }
 
@@ -47,6 +50,7 @@ export default function SettingsView({
   onOpenAuth,
   onSignOut,
   onPushLocalToCloud,
+  onLoadGyeonggiSeed,
   onImportJsonFile,
 }: SettingsViewProps) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -222,6 +226,49 @@ export default function SettingsView({
               className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold"
             />
           </div>
+        </div>
+      </div>
+
+      {/* Pre-researched Seed Loader & Naver Map API */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="space-y-2">
+          <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+            <Database className="w-4 h-4 text-indigo-600" />
+            2026.12 경기남부 사전조사 데이터 (권선·영통·기흥·수지 18개 단지)
+          </h3>
+          <p className="text-xs text-slate-500">
+            이미 기록해 둔 단지는 유지하면서, 4개 구 핵심 후보지 18곳(좌표·참고 시세·스펙 포함)을 안전하게 병합·동기화합니다.
+          </p>
+          <button
+            type="button"
+            onClick={onLoadGyeonggiSeed}
+            className="inline-flex items-center gap-1.5 text-xs font-extrabold bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl cursor-pointer"
+          >
+            <Database className="w-3.5 h-3.5" /> 경기남부 18개 후보지 불러오기 / 복원
+          </button>
+        </div>
+
+        <div className="pt-3 border-t border-slate-100 space-y-2">
+          <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+            <Map className="w-4 h-4 text-emerald-600" />
+            네이버 지도(Naver Maps) 네이티브 전환 (선택)
+          </h3>
+          <p className="text-xs text-slate-500 leading-relaxed">
+            기본 한국어 지도는 키 없이 바로 동작합니다. <strong>네이버 클라우드 플랫폼(NCP)</strong>에서
+            무료 Maps Client ID를 발급받아 입력하면 지도 탭이 실제 네이버 지도로 전환됩니다.
+            (Web 서비스 URL에 <code className="bg-slate-100 px-1 rounded">https://jjamteacher.github.io</code> 등록 필요)
+          </p>
+          <input
+            value={settings.naverMapClientId || ""}
+            onChange={(e) =>
+              onUpdateSettings({
+                ...settings,
+                naverMapClientId: e.target.value.trim(),
+              })
+            }
+            placeholder="네이버 클라우드 플랫폼 Client ID (비워두면 기본 한국어 지도 사용)"
+            className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono"
+          />
         </div>
       </div>
 

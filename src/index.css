@@ -24,3 +24,8 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+.homepick-map-pin {
+  background: transparent !important;
+  border: none !important;
+}
