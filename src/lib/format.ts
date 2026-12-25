@@ -2,10 +2,12 @@ import {
   DEFAULT_AGENT_QUESTIONS,
   DEFAULT_FIELD_CHECKLIST,
   DEFAULT_ONLINE_CHECKLIST,
+  DEFAULT_YEARLY_BUDGETS,
   SCORE_AXES,
   type AxisScores,
   type HomePickComplex,
   type ScoreWeights,
+  type YearlyBudgetStep,
 } from "../types";
 
 export function formatMan(man: number): string {
@@ -91,34 +93,112 @@ export function getGapMan(askingMan: number, jeonseMan: number): number {
   return Math.max(0, askingMan - jeonseMan);
 }
 
-export function getAutoResearchLinks(region: string, complexName: string) {
-  const query = `${region} ${complexName}`.trim() || complexName.trim();
-  const encoded = encodeURIComponent(query);
-  const nameEncoded = encodeURIComponent(complexName.trim() || query);
+export interface EntryYearInfo {
+  year: number | null; // null = 마지막 목표 연도 초과 (상급지)
+  key: string; // "2026" | "2027" | ... | "beyond"
+  label: string;
+  shortLabel: string;
+  badge: string;
+  hex: string;
+}
+
+const YEAR_PALETTE = [
+  { badge: "bg-emerald-100 text-emerald-800 border-emerald-200", hex: "#059669" },
+  { badge: "bg-teal-100 text-teal-800 border-teal-200", hex: "#0d9488" },
+  { badge: "bg-sky-100 text-sky-800 border-sky-200", hex: "#0284c7" },
+  { badge: "bg-indigo-100 text-indigo-800 border-indigo-200", hex: "#4f46e5" },
+  { badge: "bg-violet-100 text-violet-800 border-violet-200", hex: "#7c3aed" },
+];
+
+export function getEntryYearInfo(
+  askingPriceMan: number,
+  yearlyBudgets: YearlyBudgetStep[] = DEFAULT_YEARLY_BUDGETS
+): EntryYearInfo {
+  const sorted = [...yearlyBudgets].sort((a, b) => a.year - b.year);
+  for (let i = 0; i < sorted.length; i++) {
+    const step = sorted[i];
+    if (askingPriceMan <= step.budgetMan) {
+      const style = YEAR_PALETTE[Math.min(i, YEAR_PALETTE.length - 1)];
+      return {
+        year: step.year,
+        key: String(step.year),
+        label: i === 0 ? `${step.year}년 즉시 진입` : `${step.year}년 진입`,
+        shortLabel: `${step.year}년`,
+        badge: style.badge,
+        hex: style.hex,
+      };
+    }
+  }
+  const lastYear = sorted[sorted.length - 1]?.year || 2030;
+  return {
+    year: null,
+    key: "beyond",
+    label: `${lastYear + 1}년+ 상급지`,
+    shortLabel: "상급지",
+    badge: "bg-rose-100 text-rose-800 border-rose-200",
+    hex: "#e11d48",
+  };
+}
+
+export function cleanSearchName(complexName: string): string {
+  return complexName
+    .replace(/\([^)]*\)/g, "")
+    .replace(/\/.*$/, "")
+    .trim();
+}
+
+export function getAutoResearchLinks(
+  region: string,
+  complexName: string,
+  lat?: number,
+  lng?: number
+) {
+  const cleanName = cleanSearchName(complexName) || complexName.trim();
+  const regionShort = region.split(" ").slice(0, 2).join(" ");
+  const fullQuery = `${regionShort} ${cleanName}`.trim();
+  const encodedFull = encodeURIComponent(fullQuery);
+  const encodedName = encodeURIComponent(cleanName);
+
+  // Latest Naver Pay Land (fin.land.naver.com) search URL — opens search results directly!
+  const naverLandUrl = `https://fin.land.naver.com/map?q=${encodedName}&search-expanded=true`;
+  const naverLandCoordUrl =
+    typeof lat === "number" && typeof lng === "number"
+      ? `https://fin.land.naver.com/map/redirect?center=${lng}-${lat}&zoom=16`
+      : null;
+
   return [
     {
       label: "네이버부동산",
-      url: `https://new.land.naver.com/search?sk=${nameEncoded}`,
+      url: naverLandUrl,
       badge: "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100",
     },
+    ...(naverLandCoordUrl
+      ? [
+          {
+            label: "네이버부동산(위치)",
+            url: naverLandCoordUrl,
+            badge: "bg-teal-50 text-teal-700 border-teal-200 hover:bg-teal-100",
+          },
+        ]
+      : []),
     {
       label: "호갱노노",
-      url: `https://hogangnono.com/search?q=${nameEncoded}`,
+      url: `https://hogangnono.com/search?q=${encodedName}`,
       badge: "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100",
     },
     {
       label: "아실",
-      url: `https://asil.kr/asil/index.jsp?q=${nameEncoded}`,
+      url: `https://asil.kr/asil/index.jsp?q=${encodedName}`,
       badge: "bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100",
     },
     {
       label: "네이버지도",
-      url: `https://map.naver.com/p/search/${encoded}`,
+      url: `https://map.naver.com/p/search/${encodedFull}`,
       badge: "bg-green-50 text-green-700 border-green-200 hover:bg-green-100",
     },
     {
       label: "카카오맵",
-      url: `https://map.kakao.com/?q=${encoded}`,
+      url: `https://map.kakao.com/?q=${encodedFull}`,
       badge: "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100",
     },
   ];

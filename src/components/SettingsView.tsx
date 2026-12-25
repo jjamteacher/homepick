@@ -163,68 +163,108 @@ export default function SettingsView({
       </div>
 
       {/* Target Budget Settings */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3">
-        <h3 className="text-sm font-extrabold text-slate-900">
-          목표 매수 예산 설정
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums">
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
-              목표 매수 연도
-            </label>
-            <input
-              type="number"
-              value={settings.budget.targetYear}
-              onChange={(e) =>
-                onUpdateSettings({
-                  ...settings,
-                  budget: { ...settings.budget, targetYear: Number(e.target.value) },
-                })
-              }
-              className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold"
-            />
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="space-y-3">
+          <h3 className="text-sm font-extrabold text-slate-900">
+            목표 매수 예산 설정
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                목표 매수 연도
+              </label>
+              <input
+                type="number"
+                value={settings.budget.targetYear}
+                onChange={(e) =>
+                  onUpdateSettings({
+                    ...settings,
+                    budget: { ...settings.budget, targetYear: Number(e.target.value) },
+                  })
+                }
+                className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                기본안 예산 (만 원 ·{" "}
+                <span className="text-indigo-600">
+                  {formatMan(settings.budget.baseBudgetMan)}
+                </span>
+                )
+              </label>
+              <input
+                type="number"
+                step={1000}
+                value={settings.budget.baseBudgetMan}
+                onChange={(e) =>
+                  onUpdateSettings({
+                    ...settings,
+                    budget: { ...settings.budget, baseBudgetMan: Number(e.target.value) },
+                  })
+                }
+                className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                보수안 예산 (만 원 ·{" "}
+                <span className="text-amber-700">
+                  {formatMan(settings.budget.stressBudgetMan)}
+                </span>
+                )
+              </label>
+              <input
+                type="number"
+                step={1000}
+                value={settings.budget.stressBudgetMan}
+                onChange={(e) =>
+                  onUpdateSettings({
+                    ...settings,
+                    budget: { ...settings.budget, stressBudgetMan: Number(e.target.value) },
+                  })
+                }
+                className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold"
+              />
+            </div>
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
-              기본안 예산 (만 원 ·{" "}
-              <span className="text-indigo-600">
-                {formatMan(settings.budget.baseBudgetMan)}
-              </span>
-              )
-            </label>
-            <input
-              type="number"
-              step={1000}
-              value={settings.budget.baseBudgetMan}
-              onChange={(e) =>
-                onUpdateSettings({
-                  ...settings,
-                  budget: { ...settings.budget, baseBudgetMan: Number(e.target.value) },
-                })
-              }
-              className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
-              보수안 예산 (만 원 ·{" "}
-              <span className="text-amber-700">
-                {formatMan(settings.budget.stressBudgetMan)}
-              </span>
-              )
-            </label>
-            <input
-              type="number"
-              step={1000}
-              value={settings.budget.stressBudgetMan}
-              onChange={(e) =>
-                onUpdateSettings({
-                  ...settings,
-                  budget: { ...settings.budget, stressBudgetMan: Number(e.target.value) },
-                })
-              }
-              className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold"
-            />
+        </div>
+
+        {/* Yearly Entry Roadmap Budgets */}
+        <div className="pt-3 border-t border-slate-100 space-y-2">
+          <h4 className="text-xs font-extrabold text-slate-800">
+            연도별 진입 가능 예산 로드맵 (홈·지도 연도 자동 분류 기준)
+          </h4>
+          <p className="text-[11px] text-slate-500">
+            각 연도 말까지 모을 수 있는 목표 매수 집값(만 원)을 입력하면 단지가 진입 가능 연도별로 자동 분류됩니다.
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 tabular-nums">
+            {settings.yearlyBudgets.map((yb, idx) => (
+              <div
+                key={yb.year}
+                className="bg-slate-50 border border-slate-200 rounded-xl p-2.5"
+              >
+                <div className="text-xs font-black text-slate-800 mb-1">
+                  {yb.year}년
+                </div>
+                <input
+                  type="number"
+                  step={1000}
+                  value={yb.budgetMan}
+                  onChange={(e) => {
+                    const nextVal = Number(e.target.value);
+                    const nextList = settings.yearlyBudgets.map((item, i) =>
+                      i === idx ? { ...item, budgetMan: nextVal } : item
+                    );
+                    onUpdateSettings({ ...settings, yearlyBudgets: nextList });
+                  }}
+                  className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-bold"
+                />
+                <div className="text-[10px] font-bold text-indigo-600 mt-1">
+                  ≤ {formatMan(yb.budgetMan)}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </div>
@@ -234,17 +274,17 @@ export default function SettingsView({
         <div className="space-y-2">
           <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
             <Database className="w-4 h-4 text-indigo-600" />
-            2026.12 경기남부 사전조사 데이터 (권선·영통·기흥·수지 18개 단지)
+            2026.12 경기남부 사전조사 데이터 (권선·영통·기흥·수지 44개 단지)
           </h3>
           <p className="text-xs text-slate-500">
-            이미 기록해 둔 단지는 유지하면서, 4개 구 핵심 후보지 18곳(좌표·참고 시세·스펙 포함)을 안전하게 병합·동기화합니다.
+            이미 기록해 둔 단지는 유지하면서, 4개 구 핵심 후보지 44곳(권역별 11곳 · 좌표·참고 시세·스펙 포함)을 안전하게 병합·동기화합니다.
           </p>
           <button
             type="button"
             onClick={onLoadGyeonggiSeed}
             className="inline-flex items-center gap-1.5 text-xs font-extrabold bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl cursor-pointer"
           >
-            <Database className="w-3.5 h-3.5" /> 경기남부 18개 후보지 불러오기 / 복원
+            <Database className="w-3.5 h-3.5" /> 경기남부 44개 후보지 불러오기 / 업데이트
           </button>
         </div>
 

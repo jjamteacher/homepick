@@ -134,10 +134,16 @@ export interface LoanConfig {
 
 export type ScoreWeights = Record<ScoreAxis, number>;
 
+export interface YearlyBudgetStep {
+  year: number;
+  budgetMan: number; // 해당 연도 매수 가능 집값 (만 원)
+}
+
 export interface HomePickSettings {
   budget: BudgetConfig;
   loan: LoanConfig;
   weights: ScoreWeights;
+  yearlyBudgets: YearlyBudgetStep[]; // 연도별 진입 가능 예산 로드맵
   naverMapClientId?: string; // 네이버 클라우드 플랫폼 Maps Client ID (선택)
 }
 
@@ -238,6 +244,14 @@ export const DEFAULT_AGENT_QUESTIONS: AgentQuestion[] = [
   { id: "aq-4", question: "주차난(밤 시간대 이중주차)이나 누수/층간소음 이슈는 없나요?", answer: "" },
 ];
 
+export const DEFAULT_YEARLY_BUDGETS: YearlyBudgetStep[] = [
+  { year: 2026, budgetMan: 95000 }, // 9.5억
+  { year: 2027, budgetMan: 106000 }, // 10.6억
+  { year: 2028, budgetMan: 118000 }, // 11.8억
+  { year: 2029, budgetMan: 130000 }, // 13.0억 (기본안 목표)
+  { year: 2030, budgetMan: 145000 }, // 14.5억
+];
+
 export const DEFAULT_SETTINGS: HomePickSettings = {
   budget: {
     targetYear: 2029,
@@ -260,4 +274,5 @@ export const DEFAULT_SETTINGS: HomePickSettings = {
     potential: 15,
     condition: 15,
   },
+  yearlyBudgets: DEFAULT_YEARLY_BUDGETS,
 };

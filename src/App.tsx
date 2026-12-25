@@ -21,6 +21,7 @@ import {
   Star,
   MapPin,
   Map as MapIcon,
+  CalendarRange,
 } from "lucide-react";
 import {
   DEFAULT_SETTINGS,
@@ -32,9 +33,11 @@ import {
 } from "./types";
 import {
   createEmptyComplex,
+  formatEokCompact,
   formatMan,
   getAutoResearchLinks,
   getAverageAxisScores,
+  getEntryYearInfo,
   getGapMan,
   getJeonseRatio,
   getTotalScore25,
@@ -94,6 +97,15 @@ export default function App() {
           ) {
             return GYEONGGI_SOUTH_2026_12;
           }
+          // Seamlessly append newly researched complexes if user previously had the v1 18-item seed
+          const hasOldSeed = normalized.some((x) => x.id.startsWith("seed-"));
+          if (hasOldSeed && normalized.length < GYEONGGI_SOUTH_2026_12.length) {
+            const existingIds = new Set(normalized.map((x) => x.id));
+            const extras = GYEONGGI_SOUTH_2026_12.filter(
+              (s) => !existingIds.has(s.id)
+            );
+            return [...normalized, ...extras];
+          }
           return normalized;
         }
       }
@@ -112,6 +124,10 @@ export default function App() {
           budget: { ...DEFAULT_SETTINGS.budget, ...parsed.budget },
           loan: { ...DEFAULT_SETTINGS.loan, ...parsed.loan },
           weights: { ...DEFAULT_SETTINGS.weights, ...parsed.weights },
+          yearlyBudgets:
+            Array.isArray(parsed.yearlyBudgets) && parsed.yearlyBudgets.length > 0
+              ? parsed.yearlyBudgets
+              : DEFAULT_SETTINGS.yearlyBudgets,
           naverMapClientId: parsed.naverMapClientId || "",
         };
       }
@@ -128,12 +144,13 @@ export default function App() {
 
   const [mainTab, setMainTab] = useState<MainTab>("home");
   const [districtFilter, setDistrictFilter] = useState<string>("all");
+  const [yearFilter, setYearFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [sortBy, setSortBy] = useState<"weighted" | "score" | "price_asc" | "latest">(
     "weighted"
   );
-  const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
+  const [viewMode, setViewMode] = useState<"roadmap" | "cards" | "table">("roadmap");
   const [editing, setEditing] = useState<HomePickComplex | null>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
 
@@ -334,7 +351,7 @@ export default function App() {
             upsertCloudComplex(it, cloudDisplayName || cloudUserEmail)
           )
         );
-        notify(`경기남부 4개구 18개 사전조사 단지가 클라우드에 반영되었습니다!`);
+        notify(`경기남부 4개구 44개 사전조사 단지가 클라우드에 반영되었습니다!`);
       } catch {
         notify("로컬에 추가되었으나 클라우드 동기화 중 일부 오류가 발생했습니다.");
       } finally {
@@ -344,7 +361,7 @@ export default function App() {
       notify(
         toAdd.length > 0
           ? `경기남부 4개구 ${toAdd.length}개 사전조사 단지가 추가되었습니다!`
-          : "이미 경기남부 18개 사전조사 단지가 모두 포함되어 있습니다."
+          : "이미 경기남부 44개 사전조사 단지가 모두 포함되어 있습니다."
       );
     }
   };
@@ -372,6 +389,10 @@ export default function App() {
         budget: { ...settings.budget, ...parsed.settings.budget },
         loan: { ...settings.loan, ...parsed.settings.loan },
         weights: { ...settings.weights, ...parsed.settings.weights },
+        yearlyBudgets:
+          parsed.settings.yearlyBudgets || settings.yearlyBudgets,
+        naverMapClientId:
+          parsed.settings.naverMapClientId ?? settings.naverMapClientId,
       };
       void handleUpdateSettings(mergedSettings);
     }
@@ -392,6 +413,13 @@ export default function App() {
       .filter(
         (it) => districtFilter === "all" || it.region.includes(districtFilter)
       )
+      .filter((it) => {
+        if (yearFilter === "all") return true;
+        return (
+          getEntryYearInfo(it.askingPriceMan, settings.yearlyBudgets).key ===
+          yearFilter
+        );
+      })
       .filter((it) => statusFilter === "all" || it.status === statusFilter)
       .filter(
         (it) =>
@@ -418,7 +446,75 @@ export default function App() {
         if (sortBy === "price_asc") return a.askingPriceMan - b.askingPriceMan;
         return b.updatedAt.localeCompare(a.updatedAt);
       });
-  }, [items, districtFilter, statusFilter, searchQuery, sortBy, settings.weights]);
+  }, [
+    items,
+    districtFilter,
+    yearFilter,
+    statusFilter,
+    searchQuery,
+    sortBy,
+    settings.weights,
+    settings.yearlyBudgets,
+  ]);
+
+  const yearCounts = useMemo(() => {
+    const map: Record<string, number> = { all: 0, beyond: 0 };
+    for (const yb of settings.yearlyBudgets) map[String(yb.year)] = 0;
+    for (const it of items) {
+      if (districtFilter !== "all" && !it.region.includes(districtFilter)) {
+        continue;
+      }
+      map.all++;
+      const k = getEntryYearInfo(it.askingPriceMan, settings.yearlyBudgets).key;
+      map[k] = (map[k] || 0) + 1;
+    }
+    return map;
+  }, [items, districtFilter, settings.yearlyBudgets]);
+
+  const roadmapGroups = useMemo(() => {
+    const sortedYears = [...settings.yearlyBudgets].sort(
+      (a, b) => a.year - b.year
+    );
+    const groups: Array<{
+      key: string;
+      title: string;
+      subtitle: string;
+      hex: string;
+      items: HomePickComplex[];
+    }> = sortedYears.map((yb, idx) => {
+      const info = getEntryYearInfo(yb.budgetMan, sortedYears);
+      const prevBudget = idx > 0 ? sortedYears[idx - 1].budgetMan : 0;
+      return {
+        key: String(yb.year),
+        title:
+          idx === 0
+            ? `${yb.year}년 즉시 진입 가능`
+            : `${yb.year}년 진입 가능 후보`,
+        subtitle:
+          idx === 0
+            ? `${formatEokCompact(yb.budgetMan)} 이하`
+            : `${formatEokCompact(prevBudget)} 초과 ~ ${formatEokCompact(yb.budgetMan)} 이하`,
+        hex: info.hex,
+        items: [],
+      };
+    });
+
+    const lastStep = sortedYears[sortedYears.length - 1];
+    groups.push({
+      key: "beyond",
+      title: `${(lastStep?.year || 2030) + 1}년+ 장기 / 상급지 벤치마크`,
+      subtitle: `${formatEokCompact(lastStep?.budgetMan || 145000)} 초과`,
+      hex: "#e11d48",
+      items: [],
+    });
+
+    const byKey = new Map(groups.map((g) => [g.key, g]));
+    for (const it of filteredItems) {
+      const k = getEntryYearInfo(it.askingPriceMan, sortedYears).key;
+      byKey.get(k)?.items.push(it);
+    }
+    return groups.filter((g) => g.items.length > 0);
+  }, [filteredItems, settings.yearlyBudgets]);
 
   const counts = useMemo(() => {
     const c = {
@@ -632,6 +728,19 @@ export default function App() {
                 <div className="inline-flex bg-white border border-slate-200 rounded-xl p-0.5">
                   <button
                     type="button"
+                    onClick={() => setViewMode("roadmap")}
+                    className={`px-2 py-1.5 rounded-lg cursor-pointer inline-flex items-center gap-1 text-[11px] font-bold ${
+                      viewMode === "roadmap"
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-500"
+                    }`}
+                    title="연도별 로드맵 보기"
+                  >
+                    <CalendarRange className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">연도별</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setViewMode("cards")}
                     className={`p-1.5 rounded-lg cursor-pointer ${
                       viewMode === "cards"
@@ -691,6 +800,60 @@ export default function App() {
               </button>
             </div>
 
+            {/* Year-by-year Entry Filter Strip */}
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+              <button
+                type="button"
+                onClick={() => setYearFilter("all")}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer border transition ${
+                  yearFilter === "all"
+                    ? "bg-slate-900 text-white border-slate-900"
+                    : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                }`}
+              >
+                전체 연도 ({yearCounts.all || 0})
+              </button>
+              {settings.yearlyBudgets.map((yb) => {
+                const info = getEntryYearInfo(
+                  yb.budgetMan,
+                  settings.yearlyBudgets
+                );
+                const key = String(yb.year);
+                const active = yearFilter === key;
+                return (
+                  <button
+                    key={yb.year}
+                    type="button"
+                    onClick={() => setYearFilter(key)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer border inline-flex items-center gap-1.5 transition ${
+                      active
+                        ? "bg-slate-900 text-white border-slate-900"
+                        : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: info.hex }}
+                    />
+                    {yb.year}년 ≤{formatEokCompact(yb.budgetMan)} (
+                    {yearCounts[key] || 0})
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setYearFilter("beyond")}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer border inline-flex items-center gap-1.5 transition ${
+                  yearFilter === "beyond"
+                    ? "bg-rose-600 text-white border-rose-600"
+                    : "bg-white text-rose-700 border-rose-200 hover:bg-rose-50"
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full bg-rose-600 shrink-0" />
+                상급지 ({yearCounts.beyond || 0})
+              </button>
+            </div>
+
             {/* Status Filter Strip */}
             <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               {[
@@ -726,6 +889,138 @@ export default function App() {
                   우측 상단 <strong>+ 단지 추가</strong> 버튼으로 네이버부동산·호갱노노에서
                   본 관심 단지를 가볍게 저장해 보세요!
                 </p>
+              </div>
+            ) : viewMode === "roadmap" ? (
+              <div className="space-y-5">
+                {roadmapGroups.map((group) => (
+                  <section key={group.key} className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 px-1">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="w-3 h-3 rounded-full shrink-0"
+                          style={{ backgroundColor: group.hex }}
+                        />
+                        <h2 className="text-sm sm:text-base font-black text-slate-900">
+                          {group.title}
+                        </h2>
+                        <span className="text-xs font-bold text-slate-500 tabular-nums">
+                          ({group.subtitle} · {group.items.length}곳)
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setMainTab("settings")}
+                        className="text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                      >
+                        연도 예산 수정
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {group.items.map((it) => {
+                        const wScore = getWeightedScore100(it, settings.weights);
+                        const ratio = getJeonseRatio(
+                          it.askingPriceMan,
+                          it.jeonsePriceMan
+                        );
+                        const gap = getGapMan(
+                          it.askingPriceMan,
+                          it.jeonsePriceMan
+                        );
+                        const st = STATUS_META[it.status];
+                        const links = getAutoResearchLinks(
+                          it.region,
+                          it.complexName,
+                          it.lat,
+                          it.lng
+                        );
+
+                        return (
+                          <div
+                            key={it.id}
+                            className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-xs hover:shadow-md transition flex flex-col justify-between gap-2.5"
+                          >
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between gap-1.5">
+                                <div className="flex items-center gap-1 min-w-0">
+                                  <span
+                                    className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${st.badge}`}
+                                  >
+                                    {st.label}
+                                  </span>
+                                  <span className="text-[11px] text-slate-400 truncate">
+                                    {it.region.replace(/^수원시 |^용인시 /, "")}
+                                  </span>
+                                </div>
+                                <span className="text-[11px] font-black text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full tabular-nums shrink-0">
+                                  {wScore}점
+                                </span>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => setEditing(it)}
+                                className="text-left text-sm font-black text-slate-900 hover:text-indigo-600 cursor-pointer block truncate w-full"
+                              >
+                                {it.complexName}
+                              </button>
+
+                              <div className="text-[11px] text-slate-400 truncate">
+                                {[it.specs.households, it.specs.builtYear, it.specs.schoolName]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </div>
+
+                              <div className="bg-slate-50 rounded-xl px-2.5 py-2 flex items-center justify-between text-xs tabular-nums">
+                                <span className="font-black text-slate-900">
+                                  매매 {formatMan(it.askingPriceMan)}
+                                </span>
+                                <span className="text-[11px] text-slate-500">
+                                  전세 {formatEokCompact(it.jeonsePriceMan)}({ratio}%) · 갭{" "}
+                                  <strong className="text-indigo-700">
+                                    {formatEokCompact(gap)}
+                                  </strong>
+                                </span>
+                              </div>
+
+                              {it.pros && (
+                                <p className="text-[11px] text-slate-600 line-clamp-2 leading-relaxed">
+                                  {it.pros}
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-1.5">
+                              <div className="flex gap-1">
+                                {links.slice(0, 2).map((lnk) => (
+                                  <a
+                                    key={lnk.label}
+                                    href={lnk.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className={`inline-flex items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-bold border ${lnk.badge}`}
+                                  >
+                                    {lnk.label === "네이버부동산(위치)"
+                                      ? "지도위치"
+                                      : lnk.label}
+                                    <ExternalLink className="w-2.5 h-2.5" />
+                                  </a>
+                                ))}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setEditing(it)}
+                                className="text-[11px] font-extrabold text-indigo-600 hover:underline cursor-pointer shrink-0"
+                              >
+                                상세/평점 →
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                ))}
               </div>
             ) : viewMode === "table" ? (
               <div className="bg-white border border-slate-200 rounded-2xl overflow-x-auto">
@@ -830,7 +1125,16 @@ export default function App() {
                   const fitsBase =
                     it.askingPriceMan <= settings.budget.baseBudgetMan;
                   const st = STATUS_META[it.status];
-                  const autoLinks = getAutoResearchLinks(it.region, it.complexName);
+                  const entryYear = getEntryYearInfo(
+                    it.askingPriceMan,
+                    settings.yearlyBudgets
+                  );
+                  const autoLinks = getAutoResearchLinks(
+                    it.region,
+                    it.complexName,
+                    it.lat,
+                    it.lng
+                  );
                   const onlineDone = it.onlineChecklist.filter((c) => c.checked).length;
                   const fieldDone = it.fieldChecklist.filter((c) => c.checked).length;
 
@@ -844,6 +1148,11 @@ export default function App() {
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap">
+                              <span
+                                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${entryYear.badge}`}
+                              >
+                                {entryYear.label}
+                              </span>
                               <span
                                 className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${st.badge}`}
                               >

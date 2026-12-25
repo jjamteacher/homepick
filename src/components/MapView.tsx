@@ -20,6 +20,7 @@ import {
   formatEokCompact,
   formatMan,
   getAutoResearchLinks,
+  getEntryYearInfo,
   getGapMan,
   getJeonseRatio,
   getWeightedScore100,
@@ -73,21 +74,17 @@ function getPinStyle(
   settings: HomePickSettings,
   selected: boolean
 ) {
-  const fitsStress = item.askingPriceMan <= settings.budget.stressBudgetMan;
-  const fitsBase = item.askingPriceMan <= settings.budget.baseBudgetMan;
-  const bg = fitsStress
-    ? "#059669" // emerald-600
-    : fitsBase
-    ? "#4f46e5" // indigo-600
-    : "#e11d48"; // rose-600
-  const ring = selected ? "0 0 0 3px #0f172a, 0 8px 18px rgba(15,23,42,0.35)" : "0 3px 10px rgba(15,23,42,0.22)";
+  const entry = getEntryYearInfo(item.askingPriceMan, settings.yearlyBudgets);
+  const bg = entry.hex;
+  const ring = selected
+    ? "0 0 0 3px #0f172a, 0 8px 18px rgba(15,23,42,0.35)"
+    : "0 3px 10px rgba(15,23,42,0.22)";
   const scale = selected ? "scale(1.08)" : "scale(1)";
 
   const priceTxt = formatEokCompact(item.askingPriceMan);
-  const scoreTxt = getWeightedScore100(item, settings.weights);
   const shortName =
-    item.complexName.length > 9
-      ? `${item.complexName.slice(0, 9)}…`
+    item.complexName.length > 8
+      ? `${item.complexName.slice(0, 8)}…`
       : item.complexName;
 
   return `
@@ -112,7 +109,7 @@ function getPinStyle(
         text-align:center;
       ">
         <div style="font-size:11px;font-weight:800;letter-spacing:-0.02em;">
-          ${priceTxt} · <span style="opacity:.92">${scoreTxt}점</span>
+          ${entry.shortLabel} · ${priceTxt}
         </div>
         <div style="font-size:10px;font-weight:600;opacity:.92;margin-top:1px;">
           ${shortName}
@@ -136,7 +133,7 @@ export default function MapView({
   onOpenSettings,
 }: MapViewProps) {
   const [district, setDistrict] = useState<string>("all");
-  const [budgetOnly, setBudgetOnly] = useState<boolean>(false);
+  const [yearFilter, setYearFilter] = useState<string>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [naverReady, setNaverReady] = useState<boolean>(false);
   const [naverFailed, setNaverFailed] = useState<boolean>(false);
@@ -205,12 +202,19 @@ export default function MapView({
     return items.filter((it) => {
       if (typeof it.lat !== "number" || typeof it.lng !== "number") return false;
       if (district !== "all" && !it.region.includes(district)) return false;
-      if (budgetOnly && it.askingPriceMan > settings.budget.baseBudgetMan) {
-        return false;
+      if (yearFilter !== "all") {
+        const entry = getEntryYearInfo(it.askingPriceMan, settings.yearlyBudgets);
+        if (yearFilter === "beyond") {
+          if (entry.key !== "beyond") return false;
+        } else {
+          // Show complexes affordable UP TO selected year (cumulative) or exact?
+          // Exact bucket lets users cleanly separate each year's tier!
+          if (entry.key !== yearFilter) return false;
+        }
       }
       return true;
     });
-  }, [items, district, budgetOnly, settings.budget.baseBudgetMan]);
+  }, [items, district, yearFilter, settings.yearlyBudgets]);
 
   const unmappedCount = useMemo(
     () =>
@@ -365,15 +369,6 @@ export default function MapView({
           </div>
 
           <div className="flex items-center gap-2 text-[11px]">
-            <label className="inline-flex items-center gap-1.5 font-bold text-slate-700 bg-slate-100 px-2.5 py-1.5 rounded-xl cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={budgetOnly}
-                onChange={(e) => setBudgetOnly(e.target.checked)}
-                className="accent-indigo-600"
-              />
-              기본안({formatEokCompact(settings.budget.baseBudgetMan)}) 이하만
-            </label>
             {!useNaver && (
               <button
                 type="button"
@@ -408,22 +403,57 @@ export default function MapView({
           ))}
         </div>
 
-        {/* Color Legend */}
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 pt-0.5">
-          <span className="inline-flex items-center gap-1 font-semibold">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
-            보수안({formatEokCompact(settings.budget.stressBudgetMan)}) 여유
-          </span>
-          <span className="inline-flex items-center gap-1 font-semibold">
-            <span className="w-2.5 h-2.5 rounded-full bg-indigo-600" />
-            기본안({formatEokCompact(settings.budget.baseBudgetMan)}) 가능
-          </span>
-          <span className="inline-flex items-center gap-1 font-semibold">
-            <span className="w-2.5 h-2.5 rounded-full bg-rose-600" />
-            예산 초과 (상급지 비교)
-          </span>
+        {/* Year-by-year Entry Filter Pills (also acts as Color Legend) */}
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+          <button
+            type="button"
+            onClick={() => setYearFilter("all")}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer border transition ${
+              yearFilter === "all"
+                ? "bg-slate-900 text-white border-slate-900"
+                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            전체 연도
+          </button>
+          {settings.yearlyBudgets.map((yb) => {
+            const info = getEntryYearInfo(yb.budgetMan, settings.yearlyBudgets);
+            const active = yearFilter === String(yb.year);
+            return (
+              <button
+                key={yb.year}
+                type="button"
+                onClick={() => setYearFilter(String(yb.year))}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer border inline-flex items-center gap-1.5 transition ${
+                  active
+                    ? "bg-slate-900 text-white border-slate-900"
+                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                }`}
+              >
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: info.hex }}
+                />
+                {yb.year}년 (≤{formatEokCompact(yb.budgetMan)})
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setYearFilter("beyond")}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer border inline-flex items-center gap-1.5 transition ${
+              yearFilter === "beyond"
+                ? "bg-rose-600 text-white border-rose-600"
+                : "bg-white text-rose-700 border-rose-200 hover:bg-rose-50"
+            }`}
+          >
+            <span className="w-2 h-2 rounded-full bg-rose-600 shrink-0" />
+            상급지
+          </button>
           {unmappedCount > 0 && (
-            <span className="text-slate-400">· 좌표 미입력 단지 {unmappedCount}곳</span>
+            <span className="text-[11px] text-slate-400 self-center ml-1">
+              · 좌표 미입력 {unmappedCount}곳
+            </span>
           )}
         </div>
 
@@ -458,6 +488,21 @@ export default function MapView({
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
+                  <span
+                    className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${
+                      getEntryYearInfo(
+                        selectedComplex.askingPriceMan,
+                        settings.yearlyBudgets
+                      ).badge
+                    }`}
+                  >
+                    {
+                      getEntryYearInfo(
+                        selectedComplex.askingPriceMan,
+                        settings.yearlyBudgets
+                      ).label
+                    }
+                  </span>
                   <span
                     className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
                       STATUS_META[selectedComplex.status].badge
@@ -560,9 +605,11 @@ export default function MapView({
               </a>
               {getAutoResearchLinks(
                 selectedComplex.region,
-                selectedComplex.complexName
+                selectedComplex.complexName,
+                selectedComplex.lat,
+                selectedComplex.lng
               )
-                .slice(0, 2)
+                .slice(0, 3)
                 .map((lnk) => (
                   <a
                     key={lnk.label}

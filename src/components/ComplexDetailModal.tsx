@@ -287,7 +287,12 @@ export default function ComplexDetailModal({
     });
   }
 
-  const autoLinks = getAutoResearchLinks(draft.region, draft.complexName);
+  const autoLinks = getAutoResearchLinks(
+    draft.region,
+    draft.complexName,
+    draft.lat,
+    draft.lng
+  );
   const currentReview = draft.reviews[ratingPartner];
   const ratio = getJeonseRatio(draft.askingPriceMan, draft.jeonsePriceMan);
   const gap = getGapMan(draft.askingPriceMan, draft.jeonsePriceMan);
