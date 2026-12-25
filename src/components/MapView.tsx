@@ -48,6 +48,7 @@ const DISTRICT_CENTERS: Array<{
 
 declare global {
   interface Window {
+    navermap_authFailure?: () => void;
     naver?: {
       maps?: {
         Map: new (el: HTMLElement, opts: Record<string, unknown>) => {
@@ -150,34 +151,48 @@ export default function MapView({
   } | null>(null);
   const naverMarkersRef = useRef<Array<{ setMap: (m: unknown) => void }>>([]);
 
-  const naverClientId = (settings.naverMapClientId || "").trim();
+  const rawNaverKey = (settings.naverMapClientId || "").trim();
+  const isInvalidKeyFormat =
+    rawNaverKey.length > 0 && (rawNaverKey.includes("@") || /\s/.test(rawNaverKey));
+  const naverClientId = isInvalidKeyFormat ? "" : rawNaverKey;
   const useNaver = Boolean(naverClientId) && naverReady && !naverFailed;
 
-  // Dynamically load Naver Maps JS v3 only if user supplied NCP Client ID
+  // Dynamically load Naver Maps JS v3 (latest ncpKeyId parameter) with safe auth-failure fallback
   useEffect(() => {
     if (!naverClientId) {
       setNaverReady(false);
       setNaverFailed(false);
       return;
     }
-    if (window.naver?.maps) {
+
+    window.navermap_authFailure = () => {
+      setNaverFailed(true);
+      setNaverReady(false);
+    };
+
+    const scriptId = "homepick-naver-maps-sdk";
+    const existing = document.getElementById(scriptId) as HTMLScriptElement | null;
+    const expectedSrc = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${encodeURIComponent(
+      naverClientId
+    )}`;
+
+    if (existing && existing.src === expectedSrc && window.naver?.maps) {
       setNaverReady(true);
+      setNaverFailed(false);
       return;
     }
-    const scriptId = "homepick-naver-maps-sdk";
-    const existing = document.getElementById(scriptId);
     if (existing) existing.remove();
+
+    setNaverReady(false);
+    setNaverFailed(false);
 
     const script = document.createElement("script");
     script.id = scriptId;
-    script.src = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpClientId=${encodeURIComponent(
-      naverClientId
-    )}`;
+    script.src = expectedSrc;
     script.async = true;
     script.onload = () => {
       if (window.naver?.maps) {
         setNaverReady(true);
-        setNaverFailed(false);
       } else {
         setNaverFailed(true);
       }
@@ -232,40 +247,45 @@ export default function MapView({
     }
 
     if (useNaver && window.naver?.maps) {
-      const nm = window.naver.maps;
-      if (!naverMapRef.current) {
-        naverMapRef.current = new nm.Map(container, {
-          center: new nm.LatLng(targetCenter.lat, targetCenter.lng),
-          zoom: targetCenter.zoom,
-          zoomControl: true,
-        });
-      } else {
-        naverMapRef.current.setCenter(
-          new nm.LatLng(targetCenter.lat, targetCenter.lng)
-        );
-        naverMapRef.current.setZoom(targetCenter.zoom);
-      }
+      try {
+        const nm = window.naver.maps;
+        if (!naverMapRef.current) {
+          naverMapRef.current = new nm.Map(container, {
+            center: new nm.LatLng(targetCenter.lat, targetCenter.lng),
+            zoom: targetCenter.zoom,
+            zoomControl: true,
+          });
+        } else {
+          naverMapRef.current.setCenter(
+            new nm.LatLng(targetCenter.lat, targetCenter.lng)
+          );
+          naverMapRef.current.setZoom(targetCenter.zoom);
+        }
 
-      // Clear old markers
-      for (const m of naverMarkersRef.current) m.setMap(null);
-      naverMarkersRef.current = [];
+        // Clear old markers
+        for (const m of naverMarkersRef.current) m.setMap(null);
+        naverMarkersRef.current = [];
 
-      for (const it of mappedItems) {
-        if (typeof it.lat !== "number" || typeof it.lng !== "number") continue;
-        const marker = new nm.Marker({
-          position: new nm.LatLng(it.lat, it.lng),
-          map: naverMapRef.current,
-          icon: {
-            content: getPinStyle(it, settings, it.id === selectedId),
-            anchor: { x: 55, y: 42 },
-          },
-        });
-        nm.Event.addListener(marker, "click", () => {
-          setSelectedId(it.id);
-        });
-        naverMarkersRef.current.push(marker);
+        for (const it of mappedItems) {
+          if (typeof it.lat !== "number" || typeof it.lng !== "number") continue;
+          const marker = new nm.Marker({
+            position: new nm.LatLng(it.lat, it.lng),
+            map: naverMapRef.current,
+            icon: {
+              content: getPinStyle(it, settings, it.id === selectedId),
+              anchor: { x: 55, y: 42 },
+            },
+          });
+          nm.Event.addListener(marker, "click", () => {
+            setSelectedId(it.id);
+          });
+          naverMarkersRef.current.push(marker);
+        }
+        return;
+      } catch {
+        setNaverFailed(true);
+        return;
       }
-      return;
     }
 
     // Default: Leaflet + OpenStreetMap (Korean labels, zero API key required!)
@@ -406,6 +426,23 @@ export default function MapView({
             <span className="text-slate-400">· 좌표 미입력 단지 {unmappedCount}곳</span>
           )}
         </div>
+
+        {(isInvalidKeyFormat || naverFailed) && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {isInvalidKeyFormat
+                ? "네이버 이메일이 아닌 네이버 클라우드 플랫폼(NCP) Maps Client ID(영문·숫자 10자리)를 입력해야 합니다. 현재 기본 지도로 표시 중입니다."
+                : "네이버 지도 인증에 실패해 기본 지도로 자동 전환되었습니다. NCP 콘솔에서 Web Dynamic Map 선택 및 URL(https://jjamteacher.github.io) 등록 여부를 확인해 주세요."}
+            </span>
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="font-extrabold text-amber-800 underline cursor-pointer shrink-0"
+            >
+              설정 수정
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Interactive Map Canvas */}

@@ -254,21 +254,36 @@ export default function SettingsView({
             네이버 지도(Naver Maps) 네이티브 전환 (선택)
           </h3>
           <p className="text-xs text-slate-500 leading-relaxed">
-            기본 한국어 지도는 키 없이 바로 동작합니다. <strong>네이버 클라우드 플랫폼(NCP)</strong>에서
-            무료 Maps Client ID를 발급받아 입력하면 지도 탭이 실제 네이버 지도로 전환됩니다.
-            (Web 서비스 URL에 <code className="bg-slate-100 px-1 rounded">https://jjamteacher.github.io</code> 등록 필요)
+            기본 한국어 지도는 키 없이 바로 동작합니다. 네이버 지도로 바꾸려면 네이버 이메일이{" "}
+            <strong>아니라</strong>, <strong>네이버 클라우드 플랫폼(ncloud.com)</strong> →{" "}
+            <code>Services → Application Services → Maps → Application 등록 (Web Dynamic Map)</code>에서
+            발급받은 <strong>Client ID (영문·숫자 10자리, 신규 ncpKeyId 방식)</strong>를 입력해 주세요.
+            (Web 서비스 URL에 <code className="bg-slate-100 px-1 rounded">https://jjamteacher.github.io</code> 등록)
           </p>
-          <input
-            value={settings.naverMapClientId || ""}
-            onChange={(e) =>
-              onUpdateSettings({
-                ...settings,
-                naverMapClientId: e.target.value.trim(),
-              })
-            }
-            placeholder="네이버 클라우드 플랫폼 Client ID (비워두면 기본 한국어 지도 사용)"
-            className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono"
-          />
+          <div className="flex gap-2">
+            <input
+              value={settings.naverMapClientId || ""}
+              onChange={(e) =>
+                onUpdateSettings({
+                  ...settings,
+                  naverMapClientId: e.target.value.trim(),
+                })
+              }
+              placeholder="예: a1b2c3d4e5 (이메일 아님 · 비워두면 기본 지도 사용)"
+              className="flex-1 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono"
+            />
+            {settings.naverMapClientId && (
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateSettings({ ...settings, naverMapClientId: "" })
+                }
+                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-600 cursor-pointer shrink-0"
+              >
+                키 지우기
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
