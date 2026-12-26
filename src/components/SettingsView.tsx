@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
 import {
   Cloud,
   CloudOff,
@@ -12,12 +12,15 @@ import {
   Check,
   Map,
   Database,
+  ClipboardPaste,
 } from "lucide-react";
 import {
+  DEFAULT_SETTINGS,
   PARTNER_LABELS,
   type HomePickComplex,
   type HomePickSettings,
   type PartnerKey,
+  type YearlyBudgetStep,
 } from "../types";
 import { formatMan } from "../lib/format";
 import { exportComplexesCsv, exportHomePickJson } from "../lib/exportUtils";
@@ -54,6 +57,56 @@ export default function SettingsView({
   onImportJsonFile,
 }: SettingsViewProps) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const [wealthPaste, setWealthPaste] = useState("");
+  const [wealthStatus, setWealthStatus] = useState("");
+
+  function handleApplyWealthCode() {
+    try {
+      const parsed = JSON.parse(wealthPaste.trim()) as {
+        targetYear?: number;
+        baseBudgetMan?: number;
+        stressBudgetMan?: number;
+        loanMan?: number;
+        yearlyBudgets?: YearlyBudgetStep[];
+        exportedAt?: string;
+      };
+      if (!Array.isArray(parsed.yearlyBudgets) || parsed.yearlyBudgets.length === 0) {
+        setWealthStatus("올바른 자산관리 앱(couple-wealth) 예산 코드가 아닙니다.");
+        return;
+      }
+      const targetYear = parsed.targetYear || settings.budget.targetYear;
+      const targetRow =
+        parsed.yearlyBudgets.find((y) => y.year === targetYear) ||
+        parsed.yearlyBudgets[parsed.yearlyBudgets.length - 1];
+
+      onUpdateSettings({
+        ...settings,
+        budget: {
+          ...settings.budget,
+          targetYear,
+          baseBudgetMan: parsed.baseBudgetMan ?? targetRow.budgetMan,
+          stressBudgetMan:
+            parsed.stressBudgetMan ??
+            targetRow.stressBudgetMan ??
+            targetRow.budgetMan,
+          cashAvailableMan:
+            targetRow.equityMan ?? settings.budget.cashAvailableMan,
+        },
+        loan: {
+          ...settings.loan,
+          maxLoanMan: parsed.loanMan ?? settings.loan.maxLoanMan,
+        },
+        yearlyBudgets: parsed.yearlyBudgets,
+        syncedFromWealthAt:
+          parsed.exportedAt?.slice(0, 10) ||
+          new Date().toISOString().slice(0, 10),
+      });
+      setWealthPaste("");
+      setWealthStatus("자산관리 시뮬레이션 예산이 성공적으로 반영되었습니다!");
+    } catch {
+      setWealthStatus("JSON 형식을 읽을 수 없습니다. 복사한 코드를 그대로 붙여넣어 주세요.");
+    }
+  }
 
   function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
@@ -231,40 +284,115 @@ export default function SettingsView({
         </div>
 
         {/* Yearly Entry Roadmap Budgets */}
-        <div className="pt-3 border-t border-slate-100 space-y-2">
-          <h4 className="text-xs font-extrabold text-slate-800">
-            연도별 진입 가능 예산 로드맵 (홈·지도 연도 자동 분류 기준)
-          </h4>
-          <p className="text-[11px] text-slate-500">
-            각 연도 말까지 모을 수 있는 목표 매수 집값(만 원)을 입력하면 단지가 진입 가능 연도별로 자동 분류됩니다.
-          </p>
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 tabular-nums">
+        <div className="pt-3 border-t border-slate-100 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-xs font-extrabold text-slate-800">
+                연도별 진입 가능 예산 로드맵 (couple-wealth 내집마련 시뮬레이션 기준)
+              </h4>
+              <p className="text-[11px] text-slate-500">
+                최근 반영: {settings.syncedFromWealthAt || "기본값"} · 기본안(100%) / 보수안(75%) 모두 편집 가능
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSettings({
+                  ...settings,
+                  budget: { ...DEFAULT_SETTINGS.budget },
+                  loan: { ...DEFAULT_SETTINGS.loan },
+                  yearlyBudgets: DEFAULT_SETTINGS.yearlyBudgets,
+                  syncedFromWealthAt: DEFAULT_SETTINGS.syncedFromWealthAt,
+                })
+              }
+              className="text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1.5 rounded-xl cursor-pointer"
+            >
+              2026.12 시뮬레이션 기본값 복원
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 tabular-nums">
             {settings.yearlyBudgets.map((yb, idx) => (
               <div
                 key={yb.year}
-                className="bg-slate-50 border border-slate-200 rounded-xl p-2.5"
+                className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1.5"
               >
-                <div className="text-xs font-black text-slate-800 mb-1">
-                  {yb.year}년
+                <div className="text-xs font-black text-slate-800">
+                  {yb.year}년 말
                 </div>
-                <input
-                  type="number"
-                  step={1000}
-                  value={yb.budgetMan}
-                  onChange={(e) => {
-                    const nextVal = Number(e.target.value);
-                    const nextList = settings.yearlyBudgets.map((item, i) =>
-                      i === idx ? { ...item, budgetMan: nextVal } : item
-                    );
-                    onUpdateSettings({ ...settings, yearlyBudgets: nextList });
-                  }}
-                  className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-bold"
-                />
-                <div className="text-[10px] font-bold text-indigo-600 mt-1">
-                  ≤ {formatMan(yb.budgetMan)}
+                <div>
+                  <label className="text-[10px] font-semibold text-indigo-600 block">
+                    기본안 ({formatMan(yb.budgetMan)})
+                  </label>
+                  <input
+                    type="number"
+                    step={1000}
+                    value={yb.budgetMan}
+                    onChange={(e) => {
+                      const nextVal = Number(e.target.value);
+                      const nextList = settings.yearlyBudgets.map((item, i) =>
+                        i === idx ? { ...item, budgetMan: nextVal } : item
+                      );
+                      onUpdateSettings({ ...settings, yearlyBudgets: nextList });
+                    }}
+                    className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-bold"
+                  />
                 </div>
+                <div>
+                  <label className="text-[10px] font-semibold text-amber-700 block">
+                    보수안 ({formatMan(yb.stressBudgetMan ?? yb.budgetMan)})
+                  </label>
+                  <input
+                    type="number"
+                    step={1000}
+                    value={yb.stressBudgetMan ?? yb.budgetMan}
+                    onChange={(e) => {
+                      const nextVal = Number(e.target.value);
+                      const nextList = settings.yearlyBudgets.map((item, i) =>
+                        i === idx ? { ...item, stressBudgetMan: nextVal } : item
+                      );
+                      onUpdateSettings({ ...settings, yearlyBudgets: nextList });
+                    }}
+                    className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-semibold"
+                  />
+                </div>
+                {yb.equityMan != null && (
+                  <div className="text-[10px] text-slate-400">
+                    자기자본 {formatMan(yb.equityMan)}
+                  </div>
+                )}
               </div>
             ))}
+          </div>
+
+          {/* 1-Click Paste Sync from couple-wealth */}
+          <div className="bg-indigo-50/60 border border-indigo-100 rounded-xl p-3 space-y-2 mt-2">
+            <div className="text-xs font-extrabold text-indigo-950 flex items-center gap-1.5">
+              <ClipboardPaste className="w-3.5 h-3.5 text-indigo-600" />
+              자산관리 앱(couple-wealth) 시뮬레이션 원클릭 동기화
+            </div>
+            <p className="text-[11px] text-indigo-900/80">
+              자산관리 앱의 <strong>내집마련 시뮬레이터 → &lsquo;HomePick 예산 코드 복사&rsquo;</strong>를 눌러 아래에 붙여넣으면 2026~2030년 예산·자기자본·대출액이 1초 만에 최신화됩니다.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                value={wealthPaste}
+                onChange={(e) => setWealthPaste(e.target.value)}
+                placeholder='{"app":"couple-wealth-budget", ...} 붙여넣기'
+                className="flex-1 bg-white border border-indigo-200 rounded-xl px-3 py-2 text-xs font-mono"
+              />
+              <button
+                type="button"
+                onClick={handleApplyWealthCode}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold cursor-pointer shrink-0"
+              >
+                예산 반영하기
+              </button>
+            </div>
+            {wealthStatus && (
+              <div className="text-[11px] font-bold text-indigo-700">
+                {wealthStatus}
+              </div>
+            )}
           </div>
         </div>
       </div>

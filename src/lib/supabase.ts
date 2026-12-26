@@ -153,6 +153,8 @@ export async function fetchCloudSettings(): Promise<HomePickSettings | null> {
       Array.isArray(p.yearlyBudgets) && p.yearlyBudgets.length > 0
         ? p.yearlyBudgets
         : DEFAULT_SETTINGS.yearlyBudgets,
+    budgetScenario: p.budgetScenario === "stress" ? "stress" : "base",
+    syncedFromWealthAt: p.syncedFromWealthAt || DEFAULT_SETTINGS.syncedFromWealthAt,
     naverMapClientId: p.naverMapClientId || "",
   };
 }

@@ -5,6 +5,7 @@ import {
   DEFAULT_YEARLY_BUDGETS,
   SCORE_AXES,
   type AxisScores,
+  type BudgetScenario,
   type HomePickComplex,
   type ScoreWeights,
   type YearlyBudgetStep,
@@ -110,14 +111,36 @@ const YEAR_PALETTE = [
   { badge: "bg-violet-100 text-violet-800 border-violet-200", hex: "#7c3aed" },
 ];
 
+export function getStepBudgetMan(
+  step: YearlyBudgetStep,
+  scenario: BudgetScenario = "base"
+): number {
+  if (scenario === "stress" && typeof step.stressBudgetMan === "number") {
+    return step.stressBudgetMan;
+  }
+  return step.budgetMan;
+}
+
+export function getStepEquityMan(
+  step: YearlyBudgetStep,
+  scenario: BudgetScenario = "base"
+): number | undefined {
+  if (scenario === "stress" && typeof step.stressEquityMan === "number") {
+    return step.stressEquityMan;
+  }
+  return step.equityMan;
+}
+
 export function getEntryYearInfo(
   askingPriceMan: number,
-  yearlyBudgets: YearlyBudgetStep[] = DEFAULT_YEARLY_BUDGETS
+  yearlyBudgets: YearlyBudgetStep[] = DEFAULT_YEARLY_BUDGETS,
+  scenario: BudgetScenario = "base"
 ): EntryYearInfo {
   const sorted = [...yearlyBudgets].sort((a, b) => a.year - b.year);
   for (let i = 0; i < sorted.length; i++) {
     const step = sorted[i];
-    if (askingPriceMan <= step.budgetMan) {
+    const limitMan = getStepBudgetMan(step, scenario);
+    if (askingPriceMan <= limitMan) {
       const style = YEAR_PALETTE[Math.min(i, YEAR_PALETTE.length - 1)];
       return {
         year: step.year,

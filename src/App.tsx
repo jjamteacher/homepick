@@ -40,6 +40,7 @@ import {
   getEntryYearInfo,
   getGapMan,
   getJeonseRatio,
+  getStepBudgetMan,
   getTotalScore25,
   getWeightedScore100,
   normalizeComplex,
@@ -137,14 +138,27 @@ export default function App() {
       const raw = localStorage.getItem(LS_SETTINGS_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<HomePickSettings>;
+        const oldGuessedCurve =
+          Array.isArray(parsed.yearlyBudgets) &&
+          parsed.yearlyBudgets.length === 5 &&
+          parsed.yearlyBudgets[0]?.budgetMan === 95000 &&
+          parsed.yearlyBudgets[0]?.equityMan == null;
+
+        const useSyncedDefaults = !parsed.yearlyBudgets || oldGuessedCurve;
         return {
-          budget: { ...DEFAULT_SETTINGS.budget, ...parsed.budget },
-          loan: { ...DEFAULT_SETTINGS.loan, ...parsed.loan },
+          budget: useSyncedDefaults
+            ? { ...DEFAULT_SETTINGS.budget }
+            : { ...DEFAULT_SETTINGS.budget, ...parsed.budget },
+          loan: useSyncedDefaults
+            ? { ...DEFAULT_SETTINGS.loan }
+            : { ...DEFAULT_SETTINGS.loan, ...parsed.loan },
           weights: { ...DEFAULT_SETTINGS.weights, ...parsed.weights },
-          yearlyBudgets:
-            Array.isArray(parsed.yearlyBudgets) && parsed.yearlyBudgets.length > 0
-              ? parsed.yearlyBudgets
-              : DEFAULT_SETTINGS.yearlyBudgets,
+          yearlyBudgets: useSyncedDefaults
+            ? DEFAULT_SETTINGS.yearlyBudgets
+            : parsed.yearlyBudgets!,
+          budgetScenario: parsed.budgetScenario === "stress" ? "stress" : "base",
+          syncedFromWealthAt:
+            parsed.syncedFromWealthAt || DEFAULT_SETTINGS.syncedFromWealthAt,
           naverMapClientId: parsed.naverMapClientId || "",
         };
       }
@@ -441,6 +455,8 @@ export default function App() {
     [districtFilter]
   );
 
+  const scenario = settings.budgetScenario || "base";
+
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return items
@@ -448,8 +464,11 @@ export default function App() {
       .filter((it) => {
         if (yearFilter === "all") return true;
         return (
-          getEntryYearInfo(it.askingPriceMan, settings.yearlyBudgets).key ===
-          yearFilter
+          getEntryYearInfo(
+            it.askingPriceMan,
+            settings.yearlyBudgets,
+            scenario
+          ).key === yearFilter
         );
       })
       .filter((it) => statusFilter === "all" || it.status === statusFilter)
@@ -489,6 +508,7 @@ export default function App() {
     sortBy,
     settings.weights,
     settings.yearlyBudgets,
+    scenario,
   ]);
 
   const yearCounts = useMemo(() => {
@@ -499,11 +519,15 @@ export default function App() {
         continue;
       }
       map.all++;
-      const k = getEntryYearInfo(it.askingPriceMan, settings.yearlyBudgets).key;
+      const k = getEntryYearInfo(
+        it.askingPriceMan,
+        settings.yearlyBudgets,
+        scenario
+      ).key;
       map[k] = (map[k] || 0) + 1;
     }
     return map;
-  }, [items, matchesDistrict, settings.yearlyBudgets]);
+  }, [items, matchesDistrict, settings.yearlyBudgets, scenario]);
 
   const roadmapGroups = useMemo(() => {
     const sortedYears = [...settings.yearlyBudgets].sort(
@@ -516,39 +540,46 @@ export default function App() {
       hex: string;
       items: HomePickComplex[];
     }> = sortedYears.map((yb, idx) => {
-      const info = getEntryYearInfo(yb.budgetMan, sortedYears);
-      const prevBudget = idx > 0 ? sortedYears[idx - 1].budgetMan : 0;
+      const limitMan = getStepBudgetMan(yb, scenario);
+      const prevBudget =
+        idx > 0 ? getStepBudgetMan(sortedYears[idx - 1], scenario) : 0;
+      const info = getEntryYearInfo(limitMan, sortedYears, scenario);
       return {
         key: String(yb.year),
         title:
           idx === 0
-            ? `${yb.year}년 즉시 진입 가능`
-            : `${yb.year}년 진입 가능 후보`,
+            ? `${yb.year}년 말 진입 가능`
+            : `${yb.year}년 말 진입 가능 후보`,
         subtitle:
           idx === 0
-            ? `${formatEokCompact(yb.budgetMan)} 이하`
-            : `${formatEokCompact(prevBudget)} 초과 ~ ${formatEokCompact(yb.budgetMan)} 이하`,
+            ? `${formatEokCompact(limitMan)} 이하`
+            : `${formatEokCompact(prevBudget)} 초과 ~ ${formatEokCompact(limitMan)} 이하`,
         hex: info.hex,
         items: [],
       };
     });
 
     const lastStep = sortedYears[sortedYears.length - 1];
+    const lastLimit = lastStep ? getStepBudgetMan(lastStep, scenario) : 165446;
     groups.push({
       key: "beyond",
       title: `${(lastStep?.year || 2030) + 1}년+ 장기 / 상급지 벤치마크`,
-      subtitle: `${formatEokCompact(lastStep?.budgetMan || 145000)} 초과`,
+      subtitle: `${formatEokCompact(lastLimit)} 초과`,
       hex: "#e11d48",
       items: [],
     });
 
     const byKey = new Map(groups.map((g) => [g.key, g]));
     for (const it of filteredItems) {
-      const k = getEntryYearInfo(it.askingPriceMan, sortedYears).key;
+      const k = getEntryYearInfo(
+        it.askingPriceMan,
+        sortedYears,
+        scenario
+      ).key;
       byKey.get(k)?.items.push(it);
     }
     return groups.filter((g) => g.items.length > 0);
-  }, [filteredItems, settings.yearlyBudgets]);
+  }, [filteredItems, settings.yearlyBudgets, scenario]);
 
   const counts = useMemo(() => {
     const c = {
@@ -838,8 +869,42 @@ export default function App() {
               </button>
             </div>
 
-            {/* Year-by-year Entry Filter Strip */}
-            <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+            {/* Year-by-year Entry Filter Strip + Scenario Toggle */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              <div className="inline-flex bg-white border border-slate-200 rounded-xl p-0.5 shrink-0 text-[11px] font-extrabold">
+                <button
+                  type="button"
+                  onClick={() =>
+                    void handleUpdateSettings({
+                      ...settings,
+                      budgetScenario: "base",
+                    })
+                  }
+                  className={`px-2 py-1 rounded-lg cursor-pointer ${
+                    scenario === "base"
+                      ? "bg-indigo-600 text-white"
+                      : "text-slate-500"
+                  }`}
+                >
+                  기본100%
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void handleUpdateSettings({
+                      ...settings,
+                      budgetScenario: "stress",
+                    })
+                  }
+                  className={`px-2 py-1 rounded-lg cursor-pointer ${
+                    scenario === "stress"
+                      ? "bg-amber-600 text-white"
+                      : "text-slate-500"
+                  }`}
+                >
+                  보수75%
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={() => setYearFilter("all")}
@@ -852,9 +917,11 @@ export default function App() {
                 전체 연도 ({yearCounts.all || 0})
               </button>
               {settings.yearlyBudgets.map((yb) => {
+                const limitMan = getStepBudgetMan(yb, scenario);
                 const info = getEntryYearInfo(
-                  yb.budgetMan,
-                  settings.yearlyBudgets
+                  limitMan,
+                  settings.yearlyBudgets,
+                  scenario
                 );
                 const key = String(yb.year);
                 const active = yearFilter === key;
@@ -873,7 +940,7 @@ export default function App() {
                       className="w-2 h-2 rounded-full shrink-0"
                       style={{ backgroundColor: info.hex }}
                     />
-                    {yb.year}년 ≤{formatEokCompact(yb.budgetMan)} (
+                    {yb.year}년 ≤{formatEokCompact(limitMan)} (
                     {yearCounts[key] || 0})
                   </button>
                 );
@@ -1183,7 +1250,8 @@ export default function App() {
                   const st = STATUS_META[it.status];
                   const entryYear = getEntryYearInfo(
                     it.askingPriceMan,
-                    settings.yearlyBudgets
+                    settings.yearlyBudgets,
+                    scenario
                   );
                   const autoLinks = getAutoResearchLinks(
                     it.region,

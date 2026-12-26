@@ -136,14 +136,21 @@ export type ScoreWeights = Record<ScoreAxis, number>;
 
 export interface YearlyBudgetStep {
   year: number;
-  budgetMan: number; // 해당 연도 매수 가능 집값 (만 원)
+  budgetMan: number; // 기본안(100%) 매수 가능 집값 (만 원)
+  stressBudgetMan?: number; // 보수안(75%) 매수 가능 집값 (만 원)
+  equityMan?: number; // 기본안 가용 자기자본 (만 원)
+  stressEquityMan?: number; // 보수안 가용 자기자본 (만 원)
 }
+
+export type BudgetScenario = "base" | "stress";
 
 export interface HomePickSettings {
   budget: BudgetConfig;
   loan: LoanConfig;
   weights: ScoreWeights;
   yearlyBudgets: YearlyBudgetStep[]; // 연도별 진입 가능 예산 로드맵
+  budgetScenario?: BudgetScenario; // 기본안(100%) vs 보수안(75%)
+  syncedFromWealthAt?: string; // couple-wealth 시뮬레이션 동기화 시각
   naverMapClientId?: string; // 네이버 클라우드 플랫폼 Maps Client ID (선택)
 }
 
@@ -244,28 +251,59 @@ export const DEFAULT_AGENT_QUESTIONS: AgentQuestion[] = [
   { id: "aq-4", question: "주차난(밤 시간대 이중주차)이나 누수/층간소음 이슈는 없나요?", answer: "" },
 ];
 
+// couple-wealth 내 집 마련 시뮬레이터 실측 기준 (2026.12 DB 기준 · 대출 5억 / 부대비 3.5% 반영)
 export const DEFAULT_YEARLY_BUDGETS: YearlyBudgetStep[] = [
-  { year: 2026, budgetMan: 95000 }, // 9.5억
-  { year: 2027, budgetMan: 106000 }, // 10.6억
-  { year: 2028, budgetMan: 118000 }, // 11.8억
-  { year: 2029, budgetMan: 130000 }, // 13.0억 (기본안 목표)
-  { year: 2030, budgetMan: 145000 }, // 14.5억
+  {
+    year: 2026,
+    budgetMan: 56154,
+    stressBudgetMan: 56154,
+    equityMan: 8119,
+    stressEquityMan: 8119,
+  },
+  {
+    year: 2027,
+    budgetMan: 65603,
+    stressBudgetMan: 64173,
+    equityMan: 17899,
+    stressEquityMan: 16419,
+  },
+  {
+    year: 2028,
+    budgetMan: 94925,
+    stressBudgetMan: 87427,
+    equityMan: 48247,
+    stressEquityMan: 40487,
+  },
+  {
+    year: 2029,
+    budgetMan: 130533,
+    stressBudgetMan: 115831,
+    equityMan: 85102,
+    stressEquityMan: 69885,
+  },
+  {
+    year: 2030,
+    budgetMan: 165446,
+    stressBudgetMan: 143186,
+    equityMan: 121237,
+    stressEquityMan: 98197,
+  },
 ];
 
 export const DEFAULT_SETTINGS: HomePickSettings = {
   budget: {
     targetYear: 2029,
-    baseBudgetMan: 130000, // 13억
-    stressBudgetMan: 114000, // 11.4억
-    cashAvailableMan: 65000, // 6.5억
-    interiorCostMan: 4000, // 4,000만
+    baseBudgetMan: 130533, // 13억 533만 (couple-wealth 2029년 기본안)
+    stressBudgetMan: 115831, // 11억 5,831만 (couple-wealth 2029년 75% 보수안)
+    cashAvailableMan: 85102, // 8억 5,102만 (2029년 말 가용 자기자본)
+    interiorCostMan: 3000, // 3,000만
     movingEtcCostMan: 500, // 500만
   },
   loan: {
     ltvPercent: 70,
     interestRate: 4.0,
     termYears: 30,
-    maxLoanMan: 60000, // 6억
+    maxLoanMan: 50000, // 5억 (couple-wealth 사내대출/주담대 기준)
   },
   weights: {
     transport: 25,
@@ -275,4 +313,6 @@ export const DEFAULT_SETTINGS: HomePickSettings = {
     condition: 15,
   },
   yearlyBudgets: DEFAULT_YEARLY_BUDGETS,
+  budgetScenario: "base",
+  syncedFromWealthAt: "2026-12-26 (couple-wealth 실측 반영)",
 };

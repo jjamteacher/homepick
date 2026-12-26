@@ -1,8 +1,21 @@
 import { useState } from "react";
-import { Calculator, CheckCircle2, AlertTriangle, Home, KeyRound } from "lucide-react";
-import type { HomePickComplex, HomePickSettings } from "../types";
+import {
+  Calculator,
+  CheckCircle2,
+  AlertTriangle,
+  Home,
+  KeyRound,
+  Calendar,
+} from "lucide-react";
+import type { BudgetScenario, HomePickComplex, HomePickSettings } from "../types";
 import { simulatePurchase } from "../lib/finance";
-import { formatMan, getJeonseRatio } from "../lib/format";
+import {
+  formatEokCompact,
+  formatMan,
+  getJeonseRatio,
+  getStepBudgetMan,
+  getStepEquityMan,
+} from "../lib/format";
 
 interface CalculatorViewProps {
   items: HomePickComplex[];
@@ -24,6 +37,17 @@ export default function CalculatorView({
   );
   const [mode, setMode] = useState<"live" | "gap">("live");
   const [includeInterior, setIncludeInterior] = useState<boolean>(true);
+  const [simYear, setSimYear] = useState<number>(settings.budget.targetYear || 2029);
+  const scenario: BudgetScenario = settings.budgetScenario || "base";
+
+  const selectedYearStep = settings.yearlyBudgets.find((y) => y.year === simYear);
+  const syncedEquityForYear = selectedYearStep
+    ? getStepEquityMan(selectedYearStep, scenario)
+    : undefined;
+  const effectiveBudget =
+    syncedEquityForYear != null
+      ? { ...settings.budget, cashAvailableMan: syncedEquityForYear }
+      : settings.budget;
 
   const selectedComplex = items.find((i) => i.id === selectedId);
   const priceMan = selectedComplex ? selectedComplex.askingPriceMan : customPriceMan;
@@ -32,7 +56,7 @@ export default function CalculatorView({
   const sim = simulatePurchase(
     priceMan,
     jeonseMan,
-    settings.budget,
+    effectiveBudget,
     settings.loan,
     mode,
     includeInterior
@@ -88,6 +112,93 @@ export default function CalculatorView({
             >
               <KeyRound className="w-3.5 h-3.5" /> 전세 승계(갭)
             </button>
+          </div>
+        </div>
+
+        {/* Synced Target Year Selector from couple-wealth simulation */}
+        <div className="bg-indigo-50/60 border border-indigo-100 rounded-xl p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-extrabold text-indigo-950 flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-indigo-600" />
+              매수 시점 선택 (내집마련 시뮬레이션 가용 자기자본 자동 매칭)
+            </span>
+            <div className="inline-flex bg-white border border-indigo-200 rounded-lg p-0.5 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateSettings({ ...settings, budgetScenario: "base" })
+                }
+                className={`px-2 py-0.5 rounded-md cursor-pointer ${
+                  scenario === "base"
+                    ? "bg-indigo-600 text-white"
+                    : "text-slate-600"
+                }`}
+              >
+                기본안 100%
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateSettings({ ...settings, budgetScenario: "stress" })
+                }
+                className={`px-2 py-0.5 rounded-md cursor-pointer ${
+                  scenario === "stress"
+                    ? "bg-amber-600 text-white"
+                    : "text-slate-600"
+                }`}
+              >
+                보수안 75%
+              </button>
+            </div>
+          </div>
+          <div className="grid grid-cols-5 gap-1.5 tabular-nums">
+            {settings.yearlyBudgets.map((yb) => {
+              const eq = getStepEquityMan(yb, scenario);
+              const maxP = getStepBudgetMan(yb, scenario);
+              const active = simYear === yb.year;
+              return (
+                <button
+                  key={yb.year}
+                  type="button"
+                  onClick={() => {
+                    setSimYear(yb.year);
+                    if (eq != null) {
+                      onUpdateSettings({
+                        ...settings,
+                        budget: {
+                          ...settings.budget,
+                          targetYear: yb.year,
+                          cashAvailableMan: eq,
+                        },
+                      });
+                    }
+                  }}
+                  className={`p-2 rounded-xl border text-center cursor-pointer transition ${
+                    active
+                      ? "bg-slate-900 text-white border-slate-900"
+                      : "bg-white text-slate-700 border-indigo-100 hover:bg-indigo-50"
+                  }`}
+                >
+                  <div className="text-xs font-black">{yb.year}년</div>
+                  <div
+                    className={`text-[10px] font-bold mt-0.5 ${
+                      active ? "text-indigo-200" : "text-indigo-600"
+                    }`}
+                  >
+                    집값 {formatEokCompact(maxP)}
+                  </div>
+                  {eq != null && (
+                    <div
+                      className={`text-[9px] ${
+                        active ? "text-slate-300" : "text-slate-400"
+                      }`}
+                    >
+                      현금 {formatEokCompact(eq)}
+                    </div>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -150,21 +261,29 @@ export default function CalculatorView({
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
           <div>
             <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-              보유 현금 ({formatMan(settings.budget.cashAvailableMan)})
+              {simYear}년 가용 현금 ({formatMan(effectiveBudget.cashAvailableMan)})
             </label>
             <input
               type="number"
               step={1000}
-              value={settings.budget.cashAvailableMan}
-              onChange={(e) =>
+              value={effectiveBudget.cashAvailableMan}
+              onChange={(e) => {
+                const nextCash = Number(e.target.value);
                 onUpdateSettings({
                   ...settings,
                   budget: {
                     ...settings.budget,
-                    cashAvailableMan: Number(e.target.value),
+                    cashAvailableMan: nextCash,
                   },
-                })
-              }
+                  yearlyBudgets: settings.yearlyBudgets.map((yb) =>
+                    yb.year === simYear
+                      ? scenario === "stress"
+                        ? { ...yb, stressEquityMan: nextCash }
+                        : { ...yb, equityMan: nextCash }
+                      : yb
+                  ),
+                });
+              }}
               className="w-full border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold tabular-nums"
             />
           </div>

@@ -23,6 +23,7 @@ import {
   getEntryYearInfo,
   getGapMan,
   getJeonseRatio,
+  getStepBudgetMan,
   getWeightedScore100,
 } from "../lib/format";
 
@@ -131,7 +132,11 @@ function getPinStyle(
   settings: HomePickSettings,
   selected: boolean
 ) {
-  const entry = getEntryYearInfo(item.askingPriceMan, settings.yearlyBudgets);
+  const entry = getEntryYearInfo(
+    item.askingPriceMan,
+    settings.yearlyBudgets,
+    settings.budgetScenario || "base"
+  );
   const bg = entry.hex;
   const ring = selected
     ? "0 0 0 3px #0f172a, 0 8px 18px rgba(15,23,42,0.35)"
@@ -256,6 +261,8 @@ export default function MapView({
     document.head.appendChild(script);
   }, [naverClientId]);
 
+  const scenario = settings.budgetScenario || "base";
+
   const mappedItems = useMemo(() => {
     const activeDistrict =
       DISTRICT_CENTERS.find((d) => d.key === district) || DISTRICT_CENTERS[0];
@@ -263,12 +270,16 @@ export default function MapView({
       if (typeof it.lat !== "number" || typeof it.lng !== "number") return false;
       if (!activeDistrict.match(it.region)) return false;
       if (yearFilter !== "all") {
-        const entry = getEntryYearInfo(it.askingPriceMan, settings.yearlyBudgets);
+        const entry = getEntryYearInfo(
+          it.askingPriceMan,
+          settings.yearlyBudgets,
+          scenario
+        );
         if (entry.key !== yearFilter) return false;
       }
       return true;
     });
-  }, [items, district, yearFilter, settings.yearlyBudgets]);
+  }, [items, district, yearFilter, settings.yearlyBudgets, scenario]);
 
   const unmappedCount = useMemo(
     () =>
@@ -511,7 +522,12 @@ export default function MapView({
             전체 연도
           </button>
           {settings.yearlyBudgets.map((yb) => {
-            const info = getEntryYearInfo(yb.budgetMan, settings.yearlyBudgets);
+            const limitMan = getStepBudgetMan(yb, scenario);
+            const info = getEntryYearInfo(
+              limitMan,
+              settings.yearlyBudgets,
+              scenario
+            );
             const active = yearFilter === String(yb.year);
             return (
               <button
@@ -528,7 +544,7 @@ export default function MapView({
                   className="w-2 h-2 rounded-full shrink-0"
                   style={{ backgroundColor: info.hex }}
                 />
-                {yb.year}년 (≤{formatEokCompact(yb.budgetMan)})
+                {yb.year}년 (≤{formatEokCompact(limitMan)})
               </button>
             );
           })}
@@ -586,14 +602,16 @@ export default function MapView({
                     className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${
                       getEntryYearInfo(
                         selectedComplex.askingPriceMan,
-                        settings.yearlyBudgets
+                        settings.yearlyBudgets,
+                        scenario
                       ).badge
                     }`}
                   >
                     {
                       getEntryYearInfo(
                         selectedComplex.askingPriceMan,
-                        settings.yearlyBudgets
+                        settings.yearlyBudgets,
+                        scenario
                       ).label
                     }
                   </span>
