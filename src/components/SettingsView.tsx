@@ -274,17 +274,17 @@ export default function SettingsView({
         <div className="space-y-2">
           <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
             <Database className="w-4 h-4 text-indigo-600" />
-            2026.12 경기남부 사전조사 데이터 (권선·영통·기흥·수지 44개 단지)
+            2026.12 부부 맞춤 사전조사 데이터 (수도권 남부·서울 64개 단지)
           </h3>
           <p className="text-xs text-slate-500">
-            이미 기록해 둔 단지는 유지하면서, 4개 구 핵심 후보지 44곳(권역별 11곳 · 좌표·참고 시세·스펙 포함)을 안전하게 병합·동기화합니다.
+            창준(화성/평택)·윤서(수내역) 출퇴근 소요시간과 현재 집(매탄권선역 리버파크) 기준점을 포함한 분당·수지·기흥·영통·동탄2·성남/위례·서울·권선 64곳을 안전하게 병합·동기화합니다.
           </p>
           <button
             type="button"
             onClick={onLoadGyeonggiSeed}
             className="inline-flex items-center gap-1.5 text-xs font-extrabold bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl cursor-pointer"
           >
-            <Database className="w-3.5 h-3.5" /> 경기남부 44개 후보지 불러오기 / 업데이트
+            <Database className="w-3.5 h-3.5" /> 부부 맞춤 64개 후보지 불러오기 / 업데이트
           </button>
         </div>
 

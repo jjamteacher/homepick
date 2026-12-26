@@ -97,14 +97,31 @@ export default function App() {
           ) {
             return GYEONGGI_SOUTH_2026_12;
           }
-          // Seamlessly append newly researched complexes if user previously had the v1 18-item seed
+          // Seamlessly append newly researched complexes & refresh commute info on seed items
           const hasOldSeed = normalized.some((x) => x.id.startsWith("seed-"));
           if (hasOldSeed && normalized.length < GYEONGGI_SOUTH_2026_12.length) {
-            const existingIds = new Set(normalized.map((x) => x.id));
+            const seedById = new Map(GYEONGGI_SOUTH_2026_12.map((s) => [s.id, s]));
+            const refreshed = normalized.map((x) => {
+              const latest = seedById.get(x.id);
+              if (!latest) return x;
+              // Fill empty yunseo commute from updated research without clobbering user edits
+              if (!x.specs.commuteYunseo && latest.specs.commuteYunseo) {
+                return {
+                  ...x,
+                  specs: {
+                    ...x.specs,
+                    commuteChangjun: latest.specs.commuteChangjun,
+                    commuteYunseo: latest.specs.commuteYunseo,
+                  },
+                };
+              }
+              return x;
+            });
+            const existingIds = new Set(refreshed.map((x) => x.id));
             const extras = GYEONGGI_SOUTH_2026_12.filter(
               (s) => !existingIds.has(s.id)
             );
-            return [...normalized, ...extras];
+            return [...extras, ...refreshed];
           }
           return normalized;
         }
@@ -351,7 +368,9 @@ export default function App() {
             upsertCloudComplex(it, cloudDisplayName || cloudUserEmail)
           )
         );
-        notify(`경기남부 4개구 44개 사전조사 단지가 클라우드에 반영되었습니다!`);
+        notify(
+          `부부 맞춤 ${GYEONGGI_SOUTH_2026_12.length}개 사전조사 단지가 클라우드에 반영되었습니다!`
+        );
       } catch {
         notify("로컬에 추가되었으나 클라우드 동기화 중 일부 오류가 발생했습니다.");
       } finally {
@@ -360,8 +379,8 @@ export default function App() {
     } else {
       notify(
         toAdd.length > 0
-          ? `경기남부 4개구 ${toAdd.length}개 사전조사 단지가 추가되었습니다!`
-          : "이미 경기남부 44개 사전조사 단지가 모두 포함되어 있습니다."
+          ? `부부 맞춤 ${toAdd.length}개 신규 후보지가 추가되었습니다! (총 ${merged.length}곳)`
+          : `이미 ${GYEONGGI_SOUTH_2026_12.length}개 사전조사 단지가 모두 포함되어 있습니다.`
       );
     }
   };
@@ -407,12 +426,25 @@ export default function App() {
     notify(`${parsed.items.length}개 단지를 병합했습니다!`);
   };
 
+  const matchesDistrict = useCallback(
+    (region: string) => {
+      if (districtFilter === "all") return true;
+      if (districtFilter === "성남·위례") {
+        return (
+          region.includes("수정구") ||
+          region.includes("중원구") ||
+          region.includes("위례")
+        );
+      }
+      return region.includes(districtFilter);
+    },
+    [districtFilter]
+  );
+
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return items
-      .filter(
-        (it) => districtFilter === "all" || it.region.includes(districtFilter)
-      )
+      .filter((it) => matchesDistrict(it.region))
       .filter((it) => {
         if (yearFilter === "all") return true;
         return (
@@ -428,7 +460,9 @@ export default function App() {
           it.region.toLowerCase().includes(q) ||
           it.memo.toLowerCase().includes(q) ||
           it.pros.toLowerCase().includes(q) ||
-          it.specs.schoolName.toLowerCase().includes(q)
+          it.specs.schoolName.toLowerCase().includes(q) ||
+          it.specs.commuteChangjun.toLowerCase().includes(q) ||
+          it.specs.commuteYunseo.toLowerCase().includes(q)
       )
       .sort((a, b) => {
         if (sortBy === "weighted") {
@@ -448,7 +482,7 @@ export default function App() {
       });
   }, [
     items,
-    districtFilter,
+    matchesDistrict,
     yearFilter,
     statusFilter,
     searchQuery,
@@ -461,7 +495,7 @@ export default function App() {
     const map: Record<string, number> = { all: 0, beyond: 0 };
     for (const yb of settings.yearlyBudgets) map[String(yb.year)] = 0;
     for (const it of items) {
-      if (districtFilter !== "all" && !it.region.includes(districtFilter)) {
+      if (!matchesDistrict(it.region)) {
         continue;
       }
       map.all++;
@@ -469,7 +503,7 @@ export default function App() {
       map[k] = (map[k] || 0) + 1;
     }
     return map;
-  }, [items, districtFilter, settings.yearlyBudgets]);
+  }, [items, matchesDistrict, settings.yearlyBudgets]);
 
   const roadmapGroups = useMemo(() => {
     const sortedYears = [...settings.yearlyBudgets].sort(
@@ -771,11 +805,15 @@ export default function App() {
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
                 {[
-                  { key: "all", label: "전체 지역" },
-                  { key: "권선구", label: "수원 권선구" },
-                  { key: "영통구", label: "수원 영통구" },
-                  { key: "기흥구", label: "용인 기흥구" },
-                  { key: "수지구", label: "용인 수지구" },
+                  { key: "all", label: "전체 권역" },
+                  { key: "분당", label: "성남 분당" },
+                  { key: "수지구", label: "용인 수지" },
+                  { key: "기흥구", label: "용인 기흥" },
+                  { key: "영통구", label: "수원 영통" },
+                  { key: "동탄2", label: "화성 동탄2" },
+                  { key: "성남·위례", label: "성남·위례" },
+                  { key: "서울", label: "서울(분당선·송파)" },
+                  { key: "권선구", label: "수원 권선" },
                 ].map((d) => (
                   <button
                     key={d.key}
@@ -796,7 +834,7 @@ export default function App() {
                 onClick={() => setMainTab("map")}
                 className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-1 rounded-xl cursor-pointer"
               >
-                <MapIcon className="w-3.5 h-3.5" /> 지도로 보기
+                <MapIcon className="w-3.5 h-3.5" /> 직장·후보 지도로 보기
               </button>
             </div>
 
@@ -982,6 +1020,24 @@ export default function App() {
                                   </strong>
                                 </span>
                               </div>
+
+                              {(it.specs.commuteChangjun ||
+                                it.specs.commuteYunseo) && (
+                                <div className="bg-indigo-50/50 border border-indigo-100/80 rounded-xl px-2.5 py-1.5 text-[10px] space-y-0.5 leading-snug">
+                                  {it.specs.commuteChangjun && (
+                                    <div className="truncate text-slate-700">
+                                      <strong className="text-indigo-700">창준:</strong>{" "}
+                                      {it.specs.commuteChangjun}
+                                    </div>
+                                  )}
+                                  {it.specs.commuteYunseo && (
+                                    <div className="truncate text-slate-700">
+                                      <strong className="text-rose-600">윤서:</strong>{" "}
+                                      {it.specs.commuteYunseo}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
 
                               {it.pros && (
                                 <p className="text-[11px] text-slate-600 line-clamp-2 leading-relaxed">

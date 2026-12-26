@@ -36,16 +36,73 @@ interface MapViewProps {
 const DISTRICT_CENTERS: Array<{
   key: string;
   label: string;
+  match: (region: string) => boolean;
   lat: number;
   lng: number;
   zoom: number;
 }> = [
-  { key: "all", label: "경기남부 전체", lat: 37.285, lng: 127.065, zoom: 12 },
-  { key: "권선구", label: "수원 권선구", lat: 37.255, lng: 127.0, zoom: 13 },
-  { key: "영통구", label: "수원 영통구", lat: 37.262, lng: 127.055, zoom: 13 },
-  { key: "기흥구", label: "용인 기흥구", lat: 37.274, lng: 127.105, zoom: 13 },
-  { key: "수지구", label: "용인 수지구", lat: 37.326, lng: 127.095, zoom: 13 },
+  { key: "all", label: "전체 권역", match: () => true, lat: 37.31, lng: 127.08, zoom: 11 },
+  { key: "분당", label: "성남 분당", match: (r) => r.includes("분당"), lat: 37.375, lng: 127.12, zoom: 13 },
+  { key: "수지구", label: "용인 수지", match: (r) => r.includes("수지구"), lat: 37.326, lng: 127.095, zoom: 13 },
+  { key: "기흥구", label: "용인 기흥", match: (r) => r.includes("기흥구"), lat: 37.274, lng: 127.105, zoom: 13 },
+  { key: "영통구", label: "수원 영통", match: (r) => r.includes("영통구"), lat: 37.262, lng: 127.055, zoom: 13 },
+  { key: "동탄2", label: "화성 동탄2", match: (r) => r.includes("동탄2"), lat: 37.19, lng: 127.102, zoom: 13 },
+  {
+    key: "성남·위례",
+    label: "성남·위례",
+    match: (r) => r.includes("수정구") || r.includes("중원구") || r.includes("위례"),
+    lat: 37.454,
+    lng: 127.15,
+    zoom: 13,
+  },
+  { key: "서울", label: "서울(송파·성동·강동)", match: (r) => r.includes("서울"), lat: 37.53, lng: 127.1, zoom: 12 },
+  { key: "권선구", label: "수원 권선", match: (r) => r.includes("권선구"), lat: 37.255, lng: 127.0, zoom: 13 },
 ];
+
+const COUPLE_LANDMARKS = [
+  {
+    id: "lm-yunseo",
+    label: "🩷 윤서 직장 · 수내역",
+    lat: 37.3785,
+    lng: 127.1143,
+    bg: "#db2777",
+  },
+  {
+    id: "lm-cj-hs",
+    label: "🔵 창준 직장 · 삼성 화성",
+    lat: 37.2116,
+    lng: 127.0772,
+    bg: "#1d4ed8",
+  },
+  {
+    id: "lm-cj-pt",
+    label: "🔵 창준 직장 · 삼성 평택",
+    lat: 37.0226,
+    lng: 127.0645,
+    bg: "#1e40af",
+  },
+  {
+    id: "lm-current",
+    label: "🏠 현재 집 · 매탄권선 리버파크",
+    lat: 37.2528,
+    lng: 127.0398,
+    bg: "#0f172a",
+  },
+];
+
+function getLandmarkHtml(label: string, bg: string) {
+  return `
+    <div style="
+      display:inline-flex;align-items:center;
+      background:${bg};color:#fff;
+      border:2px solid #fff;border-radius:999px;
+      padding:3px 9px;font-size:11px;font-weight:900;
+      box-shadow:0 4px 12px rgba(15,23,42,0.35);
+      white-space:nowrap;
+      font-family:Pretendard, -apple-system, sans-serif;
+    ">${label}</div>
+  `;
+}
 
 declare global {
   interface Window {
@@ -134,6 +191,7 @@ export default function MapView({
 }: MapViewProps) {
   const [district, setDistrict] = useState<string>("all");
   const [yearFilter, setYearFilter] = useState<string>("all");
+  const [showLandmarks, setShowLandmarks] = useState<boolean>(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [naverReady, setNaverReady] = useState<boolean>(false);
   const [naverFailed, setNaverFailed] = useState<boolean>(false);
@@ -199,18 +257,14 @@ export default function MapView({
   }, [naverClientId]);
 
   const mappedItems = useMemo(() => {
+    const activeDistrict =
+      DISTRICT_CENTERS.find((d) => d.key === district) || DISTRICT_CENTERS[0];
     return items.filter((it) => {
       if (typeof it.lat !== "number" || typeof it.lng !== "number") return false;
-      if (district !== "all" && !it.region.includes(district)) return false;
+      if (!activeDistrict.match(it.region)) return false;
       if (yearFilter !== "all") {
         const entry = getEntryYearInfo(it.askingPriceMan, settings.yearlyBudgets);
-        if (yearFilter === "beyond") {
-          if (entry.key !== "beyond") return false;
-        } else {
-          // Show complexes affordable UP TO selected year (cumulative) or exact?
-          // Exact bucket lets users cleanly separate each year's tier!
-          if (entry.key !== yearFilter) return false;
-        }
+        if (entry.key !== yearFilter) return false;
       }
       return true;
     });
@@ -285,6 +339,21 @@ export default function MapView({
           });
           naverMarkersRef.current.push(marker);
         }
+
+        if (showLandmarks) {
+          for (const lm of COUPLE_LANDMARKS) {
+            const lmMarker = new nm.Marker({
+              position: new nm.LatLng(lm.lat, lm.lng),
+              map: naverMapRef.current,
+              zIndex: 1500,
+              icon: {
+                content: getLandmarkHtml(lm.label, lm.bg),
+                anchor: { x: 75, y: 14 },
+              },
+            });
+            naverMarkersRef.current.push(lmMarker);
+          }
+        }
         return;
       } catch {
         setNaverFailed(true);
@@ -328,10 +397,26 @@ export default function MapView({
       marker.addTo(group);
     }
 
+    if (showLandmarks) {
+      for (const lm of COUPLE_LANDMARKS) {
+        const lmIcon = L.divIcon({
+          className: "homepick-map-pin",
+          html: getLandmarkHtml(lm.label, lm.bg),
+          iconSize: [160, 28],
+          iconAnchor: [80, 14],
+        });
+        L.marker([lm.lat, lm.lng], {
+          icon: lmIcon,
+          zIndexOffset: 2000,
+          interactive: false,
+        }).addTo(group);
+      }
+    }
+
     map.setView([targetCenter.lat, targetCenter.lng], targetCenter.zoom, {
       animate: true,
     });
-  }, [useNaver, mappedItems, district, selectedId, settings]);
+  }, [useNaver, mappedItems, district, selectedId, settings, showLandmarks]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -369,6 +454,15 @@ export default function MapView({
           </div>
 
           <div className="flex items-center gap-2 text-[11px]">
+            <label className="inline-flex items-center gap-1.5 font-bold text-slate-700 bg-slate-100 px-2.5 py-1.5 rounded-xl cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={showLandmarks}
+                onChange={(e) => setShowLandmarks(e.target.checked)}
+                className="accent-indigo-600"
+              />
+              직장·현재집 핀
+            </label>
             {!useNaver && (
               <button
                 type="button"
@@ -577,6 +671,24 @@ export default function MapView({
                 </span>
               )}
             </div>
+
+            {(selectedComplex.specs.commuteChangjun ||
+              selectedComplex.specs.commuteYunseo) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] bg-indigo-50/50 border border-indigo-100 rounded-xl px-3 py-2">
+                {selectedComplex.specs.commuteChangjun && (
+                  <div className="text-slate-700">
+                    <strong className="text-indigo-700">창준(화성/평택):</strong>{" "}
+                    {selectedComplex.specs.commuteChangjun}
+                  </div>
+                )}
+                {selectedComplex.specs.commuteYunseo && (
+                  <div className="text-slate-700">
+                    <strong className="text-rose-600">윤서(수내역):</strong>{" "}
+                    {selectedComplex.specs.commuteYunseo}
+                  </div>
+                )}
+              </div>
+            )}
 
             {selectedComplex.pros && (
               <p className="text-xs text-slate-600 line-clamp-2">
